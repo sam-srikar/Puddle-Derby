@@ -251,7 +251,7 @@ body.hasover .pondcol{min-height:min(860px,calc(100vh - 150px))}
 </div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
 <script>
 {
 const BASE='https://claude.ai/artifact/TA9ex4VhKcZHegXbQQcUbZ';
@@ -260,52 +260,38 @@ const inClaude=()=>!!window.claude?.use;
 // Where the QR code sends phones: the Claude artifact inside Claude, otherwise this page (or the GitHub Pages copy when opened as a file).
 const joinBase=()=>inClaude()?BASE:/^https?:$/.test(location.protocol)?location.href.split('#')[0]:PUBLIC_URL;
 
-/* ---- rooms: Claude's live room inside Claude, PeerJS (WebRTC) everywhere else ----
-   Both give the same shape: presence(obj), onPeers(cb,onEnd), peers(), leave(); peers are {isMe,presence}. */
-const PFX='puddle-derby-';
+/* ---- rooms: Claude's live room inside Claude, a public MQTT broker everywhere else ----
+   Both give the same shape: presence(obj), onPeers(cb), peers(), leave(); peers are {isMe,presence}.
+   On MQTT each device keeps its presence as a retained message on its own topic; a last-will clears it
+   if the device drops off. Plain secure WebSockets, so it works on any network (no peer-to-peer). */
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const TOP='puddlederby/v1/';
 async function openRoom(name,role){
  if(inClaude()){const base=await window.claude.use('room');if(!base)throw 0;return base.join(name)}
- if(!window.Peer)throw 0;
- return role==='host'?peerHost(name):peerPhone(name);
+ if(!window.mqtt)throw 0;
+ return mqRoom(TOP+name,role);
 }
-function newPeer(id){return new Promise((res,rej)=>{const pr=id?new Peer(id,{debug:0}):new Peer({debug:0});
- const ok=()=>{pr.off('error',fail);res(pr)},fail=e=>{pr.off('open',ok);pr.destroy();rej(e)};pr.once('open',ok);pr.once('error',fail)})}
-async function peerHost(name){
- const peer=await newPeer(PFX+name);
- let mine={},closed=false,onCh=null;const conns=new Map();
- const list=()=>[{isMe:true,presence:mine},...[...conns.values()].filter(Boolean).map(p=>({isMe:false,presence:p}))];
+function mqConnect(will){return new Promise((res,rej)=>{let i=0;
+ const next=()=>{if(i>=BROKERS.length)return rej(0);let done=false;
+  const c=mqtt.connect(BROKERS[i++],{connectTimeout:6000,reconnectPeriod:0,clean:true,will});
+  c.once('connect',()=>{if(done)return;done=true;c.options.reconnectPeriod=2000;res(c)});
+  const bad=()=>{if(done)return;done=true;c.end(true);next()};c.once('error',bad);c.once('close',bad)};
+ next()})}
+const parse=b=>{try{if(!b||!b.length||b.length>32000)return null;const o=JSON.parse(String(b));return o&&typeof o==='object'&&!Array.isArray(o)?o:null}catch(e){return null}};
+async function mqRoom(base,role){
+ const me=role==='host'?base+'/host':base+'/p/'+Math.random().toString(36).slice(2,12);
+ const c=await mqConnect({topic:me,payload:'',retain:true,qos:1});
+ let mine=null,onCh=null,closed=false,timer=0;const others=new Map();
+ const list=()=>[{isMe:true,presence:mine||{}},...[...others.values()].map(p=>({isMe:false,presence:p}))];
  const emit=()=>{if(onCh)onCh({peers:list()})};
- peer.on('connection',c=>{conns.set(c,null);
-  c.on('open',()=>{try{c.send(mine)}catch(e){}});
-  c.on('data',d=>{if(d&&typeof d==='object'&&!Array.isArray(d)){conns.set(c,d);emit()}});
-  c.on('close',()=>{conns.delete(c);emit()});c.on('error',()=>{})});
- peer.on('disconnected',()=>{if(!closed)setTimeout(()=>{if(!closed&&!peer.destroyed&&peer.disconnected)peer.reconnect()},2000)});
- peer.on('error',()=>{});
- return{presence(p){mine=p;conns.forEach((_,c)=>{if(c.open)try{c.send(p)}catch(e){}});return Promise.resolve()},
-  onPeers(cb){onCh=cb},peers:list,
-  leave(){closed=true;peer.destroy();return Promise.resolve()}};
-}
-async function peerPhone(name){
- const peer=await newPeer();
- let mine=null,host=null,conn=null,closed=false,onCh=null,timer=0;
- const list=()=>[...(host?[{isMe:false,presence:host}]:[]),{isMe:true,presence:mine||{}}];
- const emit=()=>{if(onCh)onCh({peers:list()})};
- const retry=()=>{clearTimeout(timer);if(!closed)timer=setTimeout(dial,2500)};
- function dial(){
-  if(closed||peer.destroyed)return;
-  if(peer.disconnected){peer.reconnect();return retry()}
-  const c=peer.connect(PFX+name,{reliable:true,serialization:'json'});conn=c;
-  const wd=setTimeout(()=>{if(conn===c&&!c.open){conn=null;try{c.close()}catch(e){}retry()}},10000);
-  c.on('open',()=>{clearTimeout(wd);if(mine)c.send(mine)});
-  c.on('data',d=>{if(d&&typeof d==='object'&&!Array.isArray(d)){host=d;emit()}});
-  c.on('close',()=>{clearTimeout(wd);if(conn!==c)return;conn=null;host=null;emit();retry()});
-  c.on('error',()=>{});
- }
- peer.on('error',e=>{if(e?.type==='peer-unavailable'){conn=null;retry()}});
- dial();
- return{presence(p){mine=p;if(conn?.open)try{conn.send(p)}catch(e){}return Promise.resolve()},
+ const pub=()=>{timer=0;if(!closed&&mine&&c.connected)c.publish(me,JSON.stringify(mine),{retain:true,qos:1})};
+ c.on('message',(t,b)=>{if(t===me)return;const p=parse(b);if(p)others.set(t,p);else others.delete(t);emit()});
+ c.on('connect',pub); // after a reconnect the last-will has wiped our retained presence: put it back
+ c.on('error',()=>{});
+ c.subscribe(role==='host'?base+'/p/+':base+'/host',{qos:1});
+ return{presence(p){mine=p;if(!timer)timer=setTimeout(pub,40);return Promise.resolve()},
   onPeers(cb){onCh=cb;emit()},peers:list,
-  leave(){closed=true;clearTimeout(timer);peer.destroy();return Promise.resolve()}};
+  leave(){closed=true;clearTimeout(timer);return new Promise(r=>{try{c.publish(me,'',{retain:true,qos:1},()=>c.end(false,{},r))}catch(e){r()}setTimeout(r,1500)})}};
 }
 const COL=[{n:'Blue',c:'#2f7de1',k:'#fff'},{n:'Red',c:'#e5484d',k:'#fff'},{n:'Yellow',c:'#f5c518',k:'#3a2a00'},{n:'Green',c:'#24a865',k:'#fff'},{n:'Purple',c:'#8b5cf6',k:'#fff'},{n:'Orange',c:'#f2711c',k:'#fff'},{n:'Pink',c:'#e64ca5',k:'#fff'},{n:'White',c:'#f4f4ee',k:'#222'}];
 const FIN=15,HZ={4:'mud',8:'whirl',11:'crumbs',13:'fox'},HZN={mud:'Mud',whirl:'Whirlpool',crumbs:'Breadcrumbs',fox:'Fox'};
@@ -425,7 +411,7 @@ function cardHTML(c){
 function qrHTML(big){
  if(!S.mp)return'';
  const url=joinBase()+'#join-'+S.code;
- const st={off:'Connecting…',on:'Ready for phones',none:inClaude()?'Phones can’t connect from this view. Play on this screen instead.':'Couldn’t reach the phone relay. Check the internet connection, or play on this screen.'}[roomState]||'';
+ const st={off:'Connecting…',on:'Ready for phones',none:inClaude()?'Phones can’t connect from this view. Play on this screen instead.':'Couldn’t reach the game relay. Check the internet connection, or play on this screen.'}[roomState]||'';
  const n=S.players.filter(p=>p.pid).length;
  return`<div class="qr${big?' qbig':''}"><div id="qrbox" data-sz="${big?232:160}" aria-label="QR code to join"></div><div><h3>Scan to join</h3><p class="meta" style="margin:4px 0 8px">${esc(st)}${n?`, ${n} phone${n>1?'s':''} in`:''}</p>
  <div class="code">${esc(S.code.toUpperCase())}</div><code>${esc(url)}</code>
@@ -511,9 +497,7 @@ async function hostRoom(on){
  if(!on){roomState='off';return}
  roomState='off';render();
  try{
-  // A just-closed host can hold its PeerJS id for a moment (reset, reload): retry, then fall back to a new code.
-  for(let i=0;;i++){try{room=await openRoom('derby-'+S.code,'host');break}catch(e){if(e?.type!=='unavailable-id')throw e;if(i<2){await new Promise(r=>setTimeout(r,1500));continue}if(i<3){S.code=genCode();continue}throw e}}
-  roomState='on';
+  room=await openRoom('derby-'+S.code,'host');roomState='on';
   room.onPeers(ch=>{let dirty=false;ch.peers.forEach(pe=>{if(!pe.isMe&&hostPeer(pe))dirty=true});if(dirty)render()},()=>{roomState='none';room=null;render()});
  }catch(e){roomState='none';room=null}
  render();

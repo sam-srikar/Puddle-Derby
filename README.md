@@ -29,4 +29,4 @@ It's a single file. Play it at **https://sam-srikar.github.io/Puddle-Derby/** (G
 
 Open the game on the TV or laptop and players scan the QR code (or type the 4-letter code into "Joining a friend's game" at the top). No accounts or invites needed, just an internet connection. Phones can join in the lobby or between races.
 
-On GitHub Pages, phones connect peer-to-peer to the host screen over WebRTC using [PeerJS](https://peerjs.com/) and its free public relay. When the game is opened as a Claude artifact, it uses Claude's live-room feature instead (players need to be signed in to Claude and invited). If the relay can't be reached, use "Skip phones" in the lobby to play on one screen.
+On GitHub Pages, the host screen and phones talk through a free public MQTT broker ([EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker)) over secure WebSockets, so it works on any Wi-Fi or mobile network. When the game is opened as a Claude artifact, it uses Claude's live-room feature instead (players need to be signed in to Claude and invited). If the broker can't be reached, use "Skip phones" in the lobby to play on one screen.
