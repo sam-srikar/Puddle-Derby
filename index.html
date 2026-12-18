@@ -68,6 +68,7 @@ body.hasover .pondcol{min-height:min(860px,calc(100vh - 150px))}
 .hz{width:72%;opacity:.9;display:block}.hz svg{width:100%;display:block}
 .c.whirl .hz svg{animation:spin 5s linear infinite}
 .c.fin .hz{width:80%;opacity:1}
+.c.used{background:none}.c.used .hz{opacity:.22;filter:grayscale(1)}.c.used .hz svg{animation:none}
 @keyframes spin{to{transform:rotate(360deg)}}
 .lab{display:flex;align-items:center;gap:6px;font-size:clamp(13px,1.5vw,16px)}
 .lab .tag{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
@@ -140,6 +141,8 @@ body.hasover .pondcol{min-height:min(860px,calc(100vh - 150px))}
   .pc{width:112px;aspect-ratio:5/7;border-radius:12px;background:#fff;color:#111;border:6px solid var(--c,#ccc);display:grid;place-items:center;font:44px/1 'Lilita One',sans-serif;position:relative;box-shadow:0 6px 0 rgba(0,0,0,.3);flex:none;animation:pop .4s ease;text-align:center}
   .pc small{position:absolute;top:6px;left:8px;font-size:17px}
   .pc .mini{position:absolute;bottom:5px;right:5px;width:32px}
+  .pc .mv{position:absolute;bottom:6px;left:7px;font-size:16px;line-height:1;padding:3px 6px;border-radius:8px;background:var(--c,#ccc);color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.35)}
+  .rapids{display:inline-block;margin-bottom:6px;padding:3px 12px;border-radius:999px;background:#38bdf8;color:#04263a;font:16px 'Lilita One',sans-serif;letter-spacing:.02em;animation:pop .4s ease}
   .pc.back{background:repeating-linear-gradient(45deg,var(--red) 0 8px,#fff 8px 16px);border-color:#fff}
   .pc.egg{background:radial-gradient(circle at 40% 35%,#fff6c8,#f5c518 60%,#c99700);border-color:#fff3b0;font-size:20px}
   .pc.ev{background:var(--ink);color:var(--duck);border-color:var(--duck);font-size:19px;padding:8px}
@@ -227,14 +230,16 @@ body.hasover .pondcol{min-height:min(860px,calc(100vh - 150px))}
  <div class="cols">
   <div><h3>Moving</h3><ul>
    <li>Each duck gets a suit (♠ ♥ ♦ ♣). The card's suit picks the duck. Five or more players shuffle in a second deck, and the duck on the card shows whose it is.</li>
-   <li>Number card: 1 space. J, Q, K: 2 spaces.</li>
+   <li>2–5: 1 space. 6–9: 2 spaces. 10, J, Q: 3 spaces. K: Royal paddle, 4 spaces. The card shows how far it moves.</li>
    <li>Aces are events. One Golden Egg hides in the deck.</li>
-   <li>First duck to the Nest (space 15) wins.</li></ul></div>
+   <li>First duck to the Nest (space 15) wins.</li>
+   <li>Rapids: if nobody has won after 18 flips per player, every move counts double until someone does.</li></ul></div>
   <div><h3>Hazards</h3><ul>
-   <li>Mud (4): stuck. You take 1 feather every flip until your duck's card comes up to free it.</li>
-   <li>Whirlpool (8): back to 5. You hand out 2 feathers.</li>
+   <li>Only landing exactly on a hazard counts, and each one can catch your duck once per race. Used ones fade in your lane.</li>
+   <li>Mud (4): your duck's next card frees it instead of moving it. You take 1.</li>
+   <li>Whirlpool (8): back 2 spaces. You hand out 2 feathers.</li>
    <li>Breadcrumbs (11): extra space. Everyone else takes 1.</li>
-   <li>Fox (13): roll a die. Odd sends your duck home and you take 3.</li></ul></div>
+   <li>Fox (13): roll a die. Odd sends your duck back 4 and you take 2.</li></ul></div>
   <div><h3>Events</h3><ul>
    <li>A♠ Duck Swap: two ducks trade places.</li>
    <li>A♥ Splash Zone: everyone takes 1.</li>
@@ -294,8 +299,94 @@ async function mqRoom(base,role){
   leave(){closed=true;clearTimeout(timer);return new Promise(r=>{try{c.publish(me,'',{retain:true,qos:1},()=>c.end(false,{},r))}catch(e){r()}setTimeout(r,1500)})}};
 }
 const COL=[{n:'Blue',c:'#2f7de1',k:'#fff'},{n:'Red',c:'#e5484d',k:'#fff'},{n:'Yellow',c:'#f5c518',k:'#3a2a00'},{n:'Green',c:'#24a865',k:'#fff'},{n:'Purple',c:'#8b5cf6',k:'#fff'},{n:'Orange',c:'#f2711c',k:'#fff'},{n:'Pink',c:'#e64ca5',k:'#fff'},{n:'White',c:'#f4f4ee',k:'#222'}];
-const FIN=15,HZ={4:'mud',8:'whirl',11:'crumbs',13:'fox'},HZN={mud:'Mud',whirl:'Whirlpool',crumbs:'Breadcrumbs',fox:'Fox'};
-const EVN=['Duck Swap','Splash Zone','Quack Off','Migration'],SU=['♠','♥','♦','♣'];
+/* RULES:BEGIN — the game rules as pure functions: no DOM, no network, randomness only from the rng
+   passed in. sim/simulate.mjs loads this block straight out of this file, so keep it self-contained. */
+const Rules=(()=>{
+const CFG={
+ fin:15,                                   // the Nest
+ // Spaces per card rank (J=11, Q=12, K=13). Aces are events, so there is no rank 1.
+ move:{2:1,3:1,4:1,5:1,6:2,7:2,8:2,9:2,10:3,11:3,12:3,13:4},
+ royal:13,                                 // this rank's caption says "Royal paddle"
+ mud:{at:4,take:1},                        // skip your next move; you take 1, once
+ whirl:{at:8,back:2,handOut:2},            // back 2; you hand out 2
+ crumbs:{at:11,ahead:1,others:1},          // +1 space; everyone else takes 1
+ fox:{at:13,back:4,take:2},                // die roll: odd sends you back 4 and you take 2
+ rapids:{rounds:3,flipsPerPlayer:6,speed:2}, // no winner after rounds×players×flipsPerPlayer flips: moves ×speed
+ lastPlace:2,
+ secondAcesFrom:5                          // players at which a second set of Aces goes in
+};
+const HZ={};for(const k of['mud','whirl','crumbs','fox'])HZ[CFG[k].at]=k;
+const EVN=['Duck Swap','Splash Zone','Quack Off','Migration'];
+const rint=(rng,n)=>Math.floor(rng()*n);
+const P=(S,id)=>S.players.find(p=>p.id===id);
+const cur=S=>S.players[S.turn%S.players.length];
+const steps=r=>CFG.move[r]??1;
+const rapidsAt=S=>CFG.rapids.rounds*S.players.length*CFG.rapids.flipsPerPlayer;
+function add(p,n){p.f=Math.max(0,p.f+n);p.t=Math.max(0,p.t+n)}
+function log(S,m){S.log.unshift(m);S.log.length=Math.min(S.log.length,60)}
+function give(S,p,n,why){if(S.players.length>1)S.queue.push({type:'give',from:p.id,n,left:n,why})}
+function newDeck(S,rng){const a=[];S.players.forEach((p,i)=>{for(let r=2;r<=13;r++)a.push({p:p.id,r,s:i%4})});
+ const sets=S.players.length>=CFG.secondAcesFrom?2:1;for(let k=0;k<sets;k++)for(let s=0;s<4;s++)a.push({ev:s,s});a.push({egg:1});
+ for(let i=a.length-1;i>0;i--){const j=rint(rng,i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+function land(S,p,rng){
+ const h=HZ[p.pos];if(!h)return;
+ p.hit=p.hit||{};if(p.hit[h])return;p.hit[h]=1;   // each hazard bites a duck at most once per race
+ if(h==='mud'){p.stuck=1;add(p,CFG.mud.take);log(S,`${p.name} sank into the mud and skips the next move. +${CFG.mud.take}.`)}
+ if(h==='whirl'){p.pos=Math.max(0,p.pos-CFG.whirl.back);log(S,`${p.name} spun back to ${p.pos} in the whirlpool and hands out ${CFG.whirl.handOut}.`);give(S,p,CFG.whirl.handOut,'Whirlpool')}
+ if(h==='crumbs'){p.pos=Math.min(CFG.fin,p.pos+CFG.crumbs.ahead);S.players.forEach(q=>{if(q!==p)add(q,CFG.crumbs.others)});log(S,`${p.name} found breadcrumbs and paddled to ${p.pos}. Everyone else +${CFG.crumbs.others}.`)}
+ if(h==='fox'){const r=1+rint(rng,6);if(r%2){p.pos=Math.max(0,p.pos-CFG.fox.back);add(p,CFG.fox.take);log(S,`The fox rolled a ${r} and chased ${p.name} back to ${p.pos}. +${CFG.fox.take}.`)}else log(S,`The fox rolled a ${r}. ${p.name} slipped past.`)}
+}
+function move(S,p,n,rng,royal){
+ if(p.stuck){p.stuck=0;S.cap=`${p.name} breaks free of the mud`;log(S,`${p.name} wriggled out of the mud instead of moving.`);return}
+ const k=S.rapids?n*CFG.rapids.speed:n;p.pos=Math.min(CFG.fin,p.pos+k);S.moved={k,rapids:!!S.rapids};
+ S.cap=`${royal?'Royal paddle! ':''}${p.name} paddles ${k} space${k>1?'s':''}${S.rapids?' in the rapids':''}`;
+ log(S,`${p.name} moved ${k} to space ${p.pos}.`);land(S,p,rng);
+}
+function event(S,e,rng){
+ S.cap=EVN[e];const ps=S.players;
+ if(e===0){const a=ps[rint(rng,ps.length)];let b=a;while(b===a)b=ps[rint(rng,ps.length)];[a.pos,b.pos]=[b.pos,a.pos];[a.stuck,b.stuck]=[b.stuck,a.stuck];log(S,`Duck Swap: ${a.name} and ${b.name} traded places.`)}
+ if(e===1){ps.forEach(p=>add(p,1));log(S,'Splash Zone: everyone +1.')}
+ if(e===2){const o=ps.map(p=>[rng(),p]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]).sort((x,y)=>x.pos-y.pos);S.queue.push({type:'quack',a:o[0].id,b:o[1].id});log(S,`Quack Off: ${o[0].name} vs ${o[1].name}.`)}
+ if(e===3){const m=Math.max(...ps.map(p=>p.pos));const lead=m>0?ps.filter(p=>p.pos===m):[];
+  ps.forEach(p=>{p.pos=Math.max(0,p.pos-1);if(p.pos!==CFG.mud.at)p.stuck=0});lead.forEach(p=>add(p,1));
+  log(S,`Migration: every duck drifts back 1.${lead.length?' '+lead.map(p=>p.name).join(', ')+' +1 for leading.':''}`)}
+}
+// One turn. Returns false if a flip isn't allowed right now (not racing, or a give-out/Quack Off is pending).
+function flip(S,rng){
+ if(S.phase!=='race'||S.queue.length)return false;
+ if(!S.deck.length){S.deck=newDeck(S,rng);log(S,'Deck reshuffled.')}
+ const c=S.deck.pop(),fl=cur(S);S.card=c;S.moved=null;S.flips=(S.flips||0)+1;
+ if(c.egg){fl.eggs++;S.cap='Golden Egg';log(S,`${fl.name} found the Golden Egg. Use it to cancel a feather.`)}
+ else if(c.ev!=null)event(S,c.ev,rng);
+ else{const d=P(S,c.p);if(d)move(S,d,steps(c.r),rng,c.r===CFG.royal);else{S.cap='Empty lane';log(S,'That duck has left the pond. Nothing moves.')}}
+ if(S.dl&&S.call!=null&&c.p!=null){const cp=P(S,S.call);if(c.p===S.call){log(S,`${fl.name} called ${cp?.name} correctly and hands out 1.`);give(S,fl,1,'Duckling call')}else{add(fl,1);log(S,`${fl.name} called ${cp?.name} and missed. +1.`)}}
+ S.call=null;S.turn=(S.turn+1)%S.players.length;
+ const w=S.players.find(p=>p.pos>=CFG.fin);
+ if(w)finish(S,w);
+ else if(!S.rapids&&S.flips>=rapidsAt(S)){S.rapids=true;log(S,`Rapids! The current picks up: every move counts double until a duck reaches the Nest.`)}
+ return true;
+}
+function finish(S,w){
+ S.phase='results';const n=S.players.length,lines=[];
+ lines.push(`${w.name} hands out ${n} feathers.`);
+ const others=S.players.filter(p=>p!==w),mn=Math.min(...others.map(p=>p.pos));
+ others.filter(p=>p.pos===mn).forEach(p=>{add(p,CFG.lastPlace);lines.push(`${p.name} came last: +${CFG.lastPlace}.`)});
+ S.players.forEach(p=>{if(p.bd===w.id)lines.push(`${p.name} backed ${w.name}: safe.`);else{add(p,p.bet);lines.push(`${p.name} bet ${p.bet} on ${P(S,p.bd)?.name||'nobody'}: +${p.bet}.`)}});
+ give(S,w,n,'Winner');S.result={id:w.id,lines};log(S,`${w.name} reached the Nest and won race ${S.race}.`);
+}
+function start(S,rng){
+ if(S.players.length<2)return false;
+ S.players.forEach(p=>{p.f=0;p.pos=0;p.stuck=0;p.hit={};if(!P(S,p.bd))p.bd=p.id});
+ Object.assign(S,{phase:'race',deck:newDeck(S,rng),card:null,cap:'',turn:0,queue:[],call:null,result:null,flips:0,rapids:false});
+ log(S,`Race ${S.race} is off. ${cur(S).name} flips first.`);return true;
+}
+function giveTo(S,toId){const q=S.queue[0],to=P(S,toId),fr=P(S,q?.from);if(!q||q.type!=='give'||!to||to===fr)return;add(to,1);q.left--;log(S,`${fr?.name} gave ${to.name} a feather.`);if(q.left<=0)S.queue.shift()}
+function quackLost(S,id){const q=S.queue[0],p=P(S,id);if(!q||q.type!=='quack'||(id!==q.a&&id!==q.b))return;S.queue.shift();add(p,2);log(S,`${p.name} lost the Quack Off. +2.`)}
+function useEgg(S,p){if(p&&p.eggs){p.eggs--;add(p,-1);log(S,`${p.name} cracked a Golden Egg: −1.`)}}
+return{CFG,HZ,EVN,P,cur,steps,rapidsAt,add,log,give,newDeck,land,move,event,flip,finish,start,giveTo,quackLost,useEgg};
+})();
+/* RULES:END */
+const FIN=Rules.CFG.fin,HZ=Rules.HZ,EVN=Rules.EVN,HZN={mud:'Mud',whirl:'Whirlpool',crumbs:'Breadcrumbs',fox:'Fox'},SU=['♠','♥','♦','♣'];
 const ICON={
  mud:'<svg viewBox="0 0 24 24"><ellipse cx="12" cy="15" rx="10" ry="5" fill="#7a4a21"/><circle cx="8" cy="13.5" r="1.6" fill="#b07a42"/><circle cx="15" cy="16" r="1.2" fill="#b07a42"/></svg>',
  whirl:'<svg viewBox="0 0 24 24" fill="none" stroke="#0b4f66" stroke-width="2.2" stroke-linecap="round"><path d="M12 12a1.5 1.5 0 1 1 1.5 1.5a4 4 0 1 1 3-6a6.5 6.5 0 1 1-11 6"/></svg>',
@@ -313,76 +404,30 @@ const rnd=n=>Math.floor(Math.random()*n);
 let S,resetArm=false,room=null,roomName='',roomState='off';
 
 /* ================= HOST GAME ================= */
-function mkP(name,c){return{id:S.nid++,name,c,bd:null,bet:1,f:0,t:0,eggs:0,pos:0,stuck:0,pid:'',ack:0}}
+function mkP(name,c){return{id:S.nid++,name,c,bd:null,bet:1,f:0,t:0,eggs:0,pos:0,stuck:0,hit:{},pid:'',ack:0}}
 function freeCol(skip){const used=new Set(S.players.filter(p=>p!==skip).map(p=>p.c));for(let i=0;i<COL.length;i++)if(!used.has(i))return i;return -1}
 const genCode=()=>Array.from({length:4},()=>'abcdefghjkmnpqrstuvwxyz23456789'[rnd(31)]).join('');
 function fresh(){S={phase:'lobby',race:1,nid:1,players:[],deck:[],card:null,cap:'',turn:0,log:['Lobby open. Scan the QR code to join, or add players on this screen.'],queue:[],call:null,dl:true,result:null,mp:true,code:genCode(),kicked:[]};return S}
 function addLocal(name){if(S.players.length>=8)return;const q=mkP(clean(name)||'Player '+(S.players.length+1),freeCol());q.bd=q.id;S.players.push(q)}
-const P=id=>S.players.find(p=>p.id===id);
-const cur=()=>S.players[S.turn%S.players.length];
+const P=id=>Rules.P(S,id);
+const cur=()=>Rules.cur(S);
 const T=p=>p?tagH(p.name,p.c):'';
-function add(p,n){p.f=Math.max(0,p.f+n);p.t=Math.max(0,p.t+n)}
-function log(m){S.log.unshift(m);S.log.length=Math.min(S.log.length,60)}
-function give(p,n,why){if(S.players.length>1)S.queue.push({type:'give',from:p.id,n,left:n,why})}
+const add=Rules.add;
+function log(m){Rules.log(S,m)}
 const suitOf=p=>SU[Math.max(0,S.players.indexOf(p))%4];
-function newDeck(){const a=[];S.players.forEach((p,i)=>{for(let r=2;r<=13;r++)a.push({p:p.id,r,s:i%4})});const decks=S.players.length>4?2:1;for(let k=0;k<decks;k++)for(let s=0;s<4;s++)a.push({ev:s,s});a.push({egg:1});
- for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
-
-function land(p){
- const h=HZ[p.pos];if(!h)return;
- if(h==='mud'){p.stuck=1;log(`${p.name} sank into the mud and takes 1 every flip until free.`)}
- if(h==='whirl'){p.pos=5;log(`${p.name} spun back to 5 in the whirlpool and hands out 2.`);give(p,2,'Whirlpool')}
- if(h==='crumbs'){p.pos=12;S.players.forEach(q=>{if(q!==p)add(q,1)});log(`${p.name} found breadcrumbs and paddled to 12. Everyone else +1.`)}
- if(h==='fox'){const r=1+rnd(6);if(r%2){p.pos=0;add(p,3);log(`The fox rolled a ${r} and chased ${p.name} home. ${p.name} +3.`)}else log(`The fox rolled a ${r}. ${p.name} slipped past.`)}
-}
-function move(p,n){
- if(p.stuck){p.stuck=0;S.cap=`${p.name} breaks free of the mud`;log(`${p.name} wriggled out of the mud.`);return}
- p.pos=Math.min(FIN,p.pos+n);S.cap=`${p.name} paddles ${n} space${n>1?'s':''}`;log(`${p.name} moved ${n} to space ${p.pos}.`);land(p);
-}
-function event(e){
- S.cap=EVN[e];const ps=S.players;
- if(e===0){const a=ps[rnd(ps.length)];let b=a;while(b===a)b=ps[rnd(ps.length)];[a.pos,b.pos]=[b.pos,a.pos];[a.stuck,b.stuck]=[b.stuck,a.stuck];log(`Duck Swap: ${a.name} and ${b.name} traded places.`)}
- if(e===1){ps.forEach(p=>add(p,1));log('Splash Zone: everyone +1.')}
- if(e===2){const o=[...ps].sort(()=>Math.random()-.5).sort((x,y)=>x.pos-y.pos);S.queue.push({type:'quack',a:o[0].id,b:o[1].id});log(`Quack Off: ${o[0].name} vs ${o[1].name}.`)}
- if(e===3){const m=Math.max(...ps.map(p=>p.pos));const lead=m>0?ps.filter(p=>p.pos===m):[];
-  ps.forEach(p=>{p.pos=Math.max(0,p.pos-1);if(p.pos!==4)p.stuck=0});lead.forEach(p=>add(p,1));
-  log(`Migration: every duck drifts back 1.${lead.length?' '+lead.map(p=>p.name).join(', ')+' +1 for leading.':''}`)}
-}
-function flip(){
- if(S.phase!=='race'||S.queue.length)return;
- if(!S.deck.length){S.deck=newDeck();log('Deck reshuffled.')}
- const c=S.deck.pop(),fl=cur();S.card=c;
- S.players.forEach(p=>{if(p.stuck){add(p,1);log(`${p.name} is still stuck. +1.`)}});
- if(c.egg){fl.eggs++;S.cap='Golden Egg';log(`${fl.name} found the Golden Egg. Use it to cancel a feather.`)}
- else if(c.ev!=null)event(c.ev);else move(P(c.p),c.r>10?2:1);
- if(S.dl&&S.call!=null&&c.p!=null){const cp=P(S.call);if(c.p===S.call){log(`${fl.name} called ${cp?.name} correctly and hands out 1.`);give(fl,1,'Duckling call')}else{add(fl,1);log(`${fl.name} called ${cp?.name} and missed. +1.`)}}
- S.call=null;S.turn=(S.turn+1)%S.players.length;
- const w=S.players.find(p=>p.pos>=FIN);if(w)finish(w);
- render();
-}
-function finish(w){
- S.phase='results';const n=S.players.length,lines=[];
- lines.push(`${w.name} hands out ${n} feathers.`);
- const others=S.players.filter(p=>p!==w),mn=Math.min(...others.map(p=>p.pos));
- others.filter(p=>p.pos===mn).forEach(p=>{add(p,2);lines.push(`${p.name} came last: +2.`)});
- S.players.forEach(p=>{if(p.bd===w.id)lines.push(`${p.name} backed ${w.name}: safe.`);else{add(p,p.bet);lines.push(`${p.name} bet ${p.bet} on ${P(p.bd)?.name||'nobody'}: +${p.bet}.`)}});
- give(w,n,'Winner');S.result={id:w.id,lines};log(`${w.name} reached the Nest and won race ${S.race}.`);
-}
-function start(){
- if(S.players.length<2)return;
- S.players.forEach(p=>{p.f=0;p.pos=0;p.stuck=0;if(!P(p.bd))p.bd=p.id});
- Object.assign(S,{phase:'race',deck:newDeck(),card:null,cap:'',turn:0,queue:[],call:null,result:null});
- log(`Race ${S.race} is off. ${cur().name} flips first.`);
-}
-function giveTo(toId){const q=S.queue[0],to=P(toId),fr=P(q?.from);if(!q||q.type!=='give'||!to||to===fr)return;add(to,1);q.left--;log(`${fr?.name} gave ${to.name} a feather.`);if(q.left<=0)S.queue.shift()}
-function quackLost(id){const q=S.queue[0],p=P(id);if(!q||q.type!=='quack'||(id!==q.a&&id!==q.b))return;S.queue.shift();add(p,2);log(`${p.name} lost the Quack Off. +2.`)}
-function useEgg(p){if(p&&p.eggs){p.eggs--;add(p,-1);log(`${p.name} cracked a Golden Egg: −1.`)}}
+/* The page's hooks into the rules: same names as before, live randomness. */
+const rng=Math.random;
+function flip(){if(Rules.flip(S,rng))render()}
+function start(){Rules.start(S,rng)}
+function giveTo(toId){Rules.giveTo(S,toId)}
+function quackLost(id){Rules.quackLost(S,id)}
+function useEgg(p){Rules.useEgg(S,p)}
 
 /* ---- host rendering ---- */
 let pondKey='';const prevPos={},prevF={};
 const sty=c=>`--c:${colOf(c).c};--k:${colOf(c).k}`;
 function laneCells(){return Array.from({length:16},(_,i)=>{const h=HZ[i];
- return`<div class="c ${i===0?'dock':i===FIN?'fin':h||''}">${h?`<span class="hz">${ICON[h]}</span>`:''}${i===FIN?`<span class="hz">${ICON.nest}</span>`:''}</div>`}).join('')}
+ return`<div class="c ${i===0?'dock':i===FIN?'fin':h||''}"${h?` data-h="${h}"`:''}>${h?`<span class="hz">${ICON[h]}</span>`:''}${i===FIN?`<span class="hz">${ICON.nest}</span>`:''}</div>`}).join('')}
 function pondBuild(){
  pondKey=S.players.map(p=>p.id+':'+p.c).join(',');
  const hdr=Array.from({length:16},(_,i)=>`<div>${i===0?'':i===FIN?'<span class="nesthd">Nest</span>':`<b class="buoy">${i}</b>`}</div>`).join('');
@@ -399,6 +444,7 @@ function pondUpdate(){
   prevPos[p.id]=p.pos;
   e.style.setProperty('--p',p.pos);e.classList.toggle('stuck',!!p.stuck);e.classList.toggle('won',S.phase==='results'&&S.result?.id===p.id);
   $('ln'+p.id).classList.toggle('now',now===p);
+  $('ln'+p.id).querySelectorAll('.c[data-h]').forEach(c=>{const u=!!p.hit?.[c.dataset.h];c.classList.toggle('used',u);c.title=u?`${HZN[c.dataset.h]}: already used by ${p.name} this race`:''});
   $('lb'+p.id).innerHTML=`<span class="suit">${suitOf(p)}</span>${T(p)}`});
 }
 function cardHTML(c){
@@ -406,7 +452,7 @@ function cardHTML(c){
  if(c.egg)return'<div class="pc egg">Golden<br>Egg</div>';
  if(c.ev!=null)return`<div class="pc ev"><small>A${SU[c.ev]}</small>${EVN[c.ev]}</div>`;
  const p=P(c.p),r=c.r===11?'J':c.r===12?'Q':c.r===13?'K':c.r,co=colOf(p?.c);
- return`<div class="pc" style="--c:${co.c};color:${c.s===1||c.s===2?'#d02c3a':'#111'}"><small>${r}${SU[c.s]}</small>${r}${SU[c.s]}<span class="mini">${duckSVG(co.c)}</span></div>`;
+ return`<div class="pc" style="--c:${co.c};color:${c.s===1||c.s===2?'#d02c3a':'#111'}"><small>${r}${SU[c.s]}</small>${r}${SU[c.s]}<span class="mini">${duckSVG(co.c)}</span><span class="mv">+${S.moved?.k??Rules.steps(c.r)}</span></div>`;
 }
 function qrHTML(big){
  if(!S.mp)return'';
@@ -442,9 +488,10 @@ function overHTML(){
 }
 function dockHTML(){
  const fl=cur(),c=S.card;
- const sub=!c?'Flip to start the race':c.egg?'Keep it to cancel a feather':c.ev!=null?'Ace: event card':c.r>10?'Face card: 2 spaces':'Number card: 1 space';
+ const rk=c&&c.r?({11:'Jack',12:'Queen',13:'King'}[c.r]||c.r):'',st=c&&c.r?Rules.steps(c.r):0;
+ const sub=!c?'Flip to start the race':c.egg?'Keep it to cancel a feather':c.ev!=null?'Ace: event card':`${rk}: ${c.r===Rules.CFG.royal?'Royal paddle, ':''}${st} space${st>1?'s':''}${S.moved?.rapids?`, ×${Rules.CFG.rapids.speed} in the rapids`:''}`;
  return`<div class="dockin"><div>${cardHTML(c)}</div>
- <div><div class="upnext">Up next ${T(fl)}${fl.pid?'<span class="badge">flips on phone</span>':''}</div>
+ <div>${S.rapids?`<div class="rapids" role="status">Rapids! Every move counts ×${Rules.CFG.rapids.speed}</div>`:''}<div class="upnext">Up next ${T(fl)}${fl.pid?'<span class="badge">flips on phone</span>':''}</div>
  <div class="cap">${esc(S.cap||'Ducks on the dock, ready to paddle')}<small>${sub}. ${S.deck.length} cards left.</small></div>
  ${S.dl?`<div class="call"><span>Duckling call (optional): pick the next duck to move</span>${S.players.map(p=>`<button class="dot ${S.call===p.id?'on':''}" style="${sty(p.c)}" data-a="call" data-id="${p.id}" aria-label="Call ${esc(p.name)}" aria-pressed="${S.call===p.id}"></button>`).join('')}</div>`:''}</div>
  <button class="flip" data-a="flip" ${S.queue.length?'disabled':''}>Flip a card<small>or press space</small></button></div>`;
@@ -539,7 +586,7 @@ document.addEventListener('click',e=>{
  if(a==='ladd'){addLocal($('lbn')?.value);render();$('lbn')?.focus();return}
  if(a==='lineup'&&S.players.length>=2){S.phase='setup';log('Lobby closed. Place your bets.')}
  if(a==='solo'){S.mp=false;hostRoom(false);if(!S.players.length)for(let i=0;i<4;i++)addLocal('Player '+(i+1));S.phase='setup'}
- if(a==='next'){S.race++;S.phase='setup';S.result=null;S.card=null;S.cap='';S.players.forEach(q=>{q.pos=0;q.stuck=0});
+ if(a==='next'){S.race++;S.phase='setup';S.result=null;S.card=null;S.cap='';S.rapids=false;S.flips=0;S.players.forEach(q=>{q.pos=0;q.stuck=0;q.hit={}});
   if(room){let d=false;room.peers().forEach(pe=>{if(!pe.isMe&&hostPeer(pe))d=true})}}
  if(a==='col'&&p){const c=+b.dataset.c;if(!S.players.some(q=>q!==p&&q.c===c))p.c=c}
  if(a==='bm'&&p)p.bet=Math.max(1,p.bet-1);
