@@ -4,21 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Puddle Derby</title>
-<meta name="claude:search" content="Puddle Derby is a party duck-race game for a group around a TV or laptop, playable on one screen or with friends joining from their phones by QR code. Each player gets their own coloured duck, bets feathers, then takes turns flipping cards that move the ducks across a pond full of mud, whirlpools, breadcrumbs and a fox. The page keeps a running feather tally and handles events, payouts and side bets. It looks like an illustrated pond with waddling ducks, similar to a horse-race or derby card game.">
+<meta name="claude:search" content="Puddle Derby is a party duck-race game for a group around a TV or laptop, playable on one screen or with friends joining from their phones by QR code. Each player gets their own coloured rubber duck, bets feathers, then takes turns flipping playing cards that move the ducks across a fairground pond full of mud, whirlpools, breadcrumbs and a fox. The page keeps a running feather scoreboard and handles events, payouts and side bets. It looks like a carnival duck-pond stall with a striped awning, a painted pond and a navy scoreboard, similar to a derby or horse-race card game.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#e3f3f1,#08222a);--ink:light-dark(#0d2b33,#e6f4f2);--mut:light-dark(#4b6970,#9dbcc2);--card:light-dark(#fff,#0f323c);--line:light-dark(#c4e0de,#1d4a55);--deep:#0f4c5c;--acc:#ffc93c}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--ink:#102238;--board:#172f4d;--board2:#22426b;--line:rgba(255,255,255,.14);--txt:#f3f7fb;--mut:#a9bdd3;--btn:rgba(255,255,255,.12);--duck:#ffcc1a;--duck2:#b8860b;--red:#d7263d;--water:#1b86a3;--water2:#46bfcd;--wood:#7a4b28;--wood2:#a86c3a}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;line-height:1.05;margin:0}
+body{margin:0;background:var(--ink);color:var(--txt);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Lilita One',Nunito,sans-serif;font-weight:400;line-height:1.05;margin:0}
 button,select,input{font:inherit;color:inherit}
-button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 14px;background:var(--line);font-weight:800}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-button:disabled{opacity:.45;cursor:not-allowed}
-.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
-.tag{display:inline-block;background:var(--c);color:var(--k,#fff);border-radius:999px;padding:0 .55em;font-weight:800;line-height:1.5;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 14px;background:var(--btn);font-weight:800}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--duck);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.tag{display:inline-block;background:var(--c);color:var(--k,#fff);border-radius:999px;padding:0 .6em;font-weight:800;line-height:1.55;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.meta{color:var(--mut);font-size:14px;margin:8px 0 0}
 body.ph .host{display:none!important}body:not(.ph) #phone{display:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -26,181 +25,230 @@ body.ph .host{display:none!important}body:not(.ph) #phone{display:none}
 <body>
 
 <style>
-header{background:var(--deep);color:#eaf7f5}
-header .wrap{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:8px 20px;padding-block:18px 14px}
-header h1{font-size:clamp(32px,6vw,52px);color:var(--acc)}
-header p{margin:0;color:#bfe3e6}
+.top{background:repeating-linear-gradient(90deg,var(--red) 0 56px,#fff 56px 112px);position:relative;padding:14px 16px 16px;z-index:2}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:-16px;height:16px;background:radial-gradient(circle at 28px 0,var(--red) 27px,transparent 28px) 0 0/112px 28px,radial-gradient(circle at 84px 0,#fff 27px,transparent 28px) 0 0/112px 28px;filter:drop-shadow(0 4px 0 rgba(0,0,0,.2))}
+.topin{max-width:1500px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sign{background:var(--board);border:4px solid var(--duck);border-radius:16px;padding:8px 20px 6px;box-shadow:0 6px 0 rgba(0,0,0,.3);display:flex;align-items:center;gap:12px}
+.sign svg{width:46px;flex:none}
+.sign h1{color:var(--duck);font-size:clamp(30px,5vw,50px);line-height:1;text-shadow:0 3px 0 var(--duck2)}
+.chips{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chip{background:var(--board);color:#fff;border-radius:999px;padding:0 16px;min-height:44px;display:flex;align-items:center;font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.25)}
+button.chip{background:var(--board)}
 </style>
-<header><div class="wrap">
-  <h1>Puddle Derby</h1>
-  <p id="sub">Pick a duck, place your feathers, and flip.</p>
+<header class="top"><div class="topin">
+  <div class="sign"><svg viewBox="0 0 44 32" aria-hidden="true"><ellipse cx="18" cy="21" rx="15" ry="9" fill="#ffcc1a"/><path d="M4 17q-3-5 2-6l4 6z" fill="#ffcc1a"/><circle cx="29" cy="11" r="7.5" fill="#ffcc1a"/><path d="M35.5 9.5l7 2.2-7 3.2z" fill="#f28c28"/><circle cx="31.5" cy="9" r="1.5" fill="#111"/></svg><h1>Puddle Derby</h1></div>
+  <div class="chips"><span class="chip" id="sub">Pick a duck and flip.</span><button class="chip host" data-a="rules" aria-haspopup="dialog">House rules</button></div>
 </div></header>
 
 <style>
-#pondband{background:linear-gradient(180deg,#5cc0cb,#3a9fae);position:relative;padding:22px 0 26px}
-#pondband::before,#pondband::after{content:"";position:absolute;left:0;right:0;height:18px;background:repeating-linear-gradient(90deg,#3f7d34 0 6px,transparent 6px 14px,#5a9a3e 14px 18px,transparent 18px 27px)}
-#pondband::before{top:0;-webkit-mask:linear-gradient(#000,transparent);mask:linear-gradient(#000,transparent)}
-#pondband::after{bottom:0;-webkit-mask:linear-gradient(transparent,#000);mask:linear-gradient(transparent,#000)}
-.row{display:grid;grid-template-columns:clamp(56px,13vw,140px) minmax(0,1fr);gap:8px;align-items:center}
+.stage{max-width:1500px;margin:0 auto;padding:34px 16px 28px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media(max-width:1020px){.stage{grid-template-columns:minmax(0,1fr)}}
+.pondcol{position:relative;display:grid;gap:16px;align-content:start}
+body.hasover .pondcol{min-height:min(860px,calc(100vh - 150px))}
+#pondwrap{position:relative;border-radius:28px;border:9px solid var(--wood);box-shadow:inset 0 0 0 3px var(--wood2),inset 0 10px 30px rgba(0,30,50,.35),0 10px 0 rgba(0,0,0,.3);padding:16px 16px 12px;overflow:hidden;
+ background:radial-gradient(ellipse 40% 30% at 18% 22%,rgba(255,255,255,.16),transparent),radial-gradient(ellipse 35% 25% at 80% 85%,rgba(255,255,255,.1),transparent),repeating-radial-gradient(circle at 62% 38%,transparent 0 26px,rgba(255,255,255,.06) 27px 29px),linear-gradient(180deg,var(--water2),var(--water) 55%,#136a84)}
+.pad{position:absolute;z-index:0;opacity:.9;pointer-events:none}
+.pad.p1{width:110px;left:-34px;top:-34px;transform:rotate(25deg)}
+@media(max-width:700px){.pad{display:none}.buoy{font-size:0;width:9px;box-shadow:inset 0 -4px 0 var(--red)}.nesthd{font-size:0}}.pad.p2{width:90px;left:-24px;bottom:-30px;transform:rotate(-40deg)}
+#pond{position:relative;z-index:1}
+.row{display:grid;grid-template-columns:clamp(78px,14vw,160px) minmax(0,1fr);gap:10px;align-items:center}
 .cells{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));position:relative}
-.hdr .cells div{text-align:center;font:600 12px/1 Fredoka,sans-serif;color:#0b3d48;height:38px;display:grid;place-items:center}
-.hdr svg{width:min(26px,100%);height:auto}
-.lane .cells{height:clamp(40px,6vw,58px);border-bottom:2px dashed rgba(255,255,255,.55)}
-.lane .cells>div{border-left:1px solid rgba(255,255,255,.18)}
-.lane .cells>.z0{background:rgba(255,255,255,.14)}
-.lane .cells>.zf{background:repeating-linear-gradient(45deg,rgba(255,255,255,.35) 0 6px,rgba(0,0,0,.08) 6px 12px)}
-.lane .cells>.mud{background:rgba(122,74,33,.35)}
-.lane .cells>.whirl{background:radial-gradient(circle,rgba(11,94,122,.45),transparent 70%)}
-.lane .cells>.crumbs{background:radial-gradient(circle,rgba(230,190,120,.5) 2px,transparent 3px) 0 0/10px 10px}
-.lane .cells>.fox{background:rgba(226,113,29,.3)}
-.lab{font-size:clamp(12px,1.6vw,15px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.duck{position:absolute;top:50%;width:var(--dw);--dw:clamp(24px,5vw,50px);left:calc(100% / 16 * var(--p) + (100% / 16 - var(--dw)) / 2);transform:translateY(-55%);transition:left .7s cubic-bezier(.3,1.4,.5,1);filter:drop-shadow(0 3px 2px rgba(0,0,0,.25))}
-.duck svg{display:block;width:100%;height:auto;animation:bob 1.6s ease-in-out infinite}
-.duck.stuck svg{animation:none;filter:sepia(.6) brightness(.8)}
+.hdr .cells>div{height:36px;display:grid;place-items:center}
+.buoy{display:grid;place-items:center;width:min(26px,92%);aspect-ratio:1;border-radius:50%;background:#fff;color:var(--ink);font:13px/1 'Lilita One',sans-serif;box-shadow:inset 0 -6px 0 var(--red),0 2px 0 rgba(0,0,0,.2)}
+.nesthd{font:15px 'Lilita One',sans-serif;color:var(--duck);text-shadow:0 2px 0 rgba(0,0,0,.3)}
+.lane .cells{height:clamp(48px,7.4vh,76px)}
+.lane .cells::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:4px;border-radius:2px;background:repeating-linear-gradient(90deg,#fff 0 10px,var(--red) 10px 20px);opacity:.75}
+.c{position:relative;display:grid;place-items:center}
+.c.dock{background:repeating-linear-gradient(90deg,var(--wood) 0 9px,var(--wood2) 9px 11px);border-radius:8px 0 0 8px;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2)}
+.c.fin{background:conic-gradient(#fff 25%,var(--ink) 0 50%,#fff 0 75%,var(--ink) 0) 0 0/14px 14px;border-radius:0 8px 8px 0;opacity:.92}
+.c.mud{background:radial-gradient(ellipse 60% 45%,rgba(110,66,30,.65),transparent)}
+.c.whirl{background:radial-gradient(circle,rgba(8,70,95,.55),transparent 70%)}
+.c.crumbs{background:radial-gradient(circle,rgba(240,200,130,.28),transparent 70%)}
+.c.fox{background:radial-gradient(circle,rgba(226,113,29,.4),transparent 72%)}
+.hz{width:72%;opacity:.9;display:block}.hz svg{width:100%;display:block}
+.c.whirl .hz svg{animation:spin 5s linear infinite}
+.c.fin .hz{width:80%;opacity:1}
+@keyframes spin{to{transform:rotate(360deg)}}
+.lab{display:flex;align-items:center;gap:6px;font-size:clamp(13px,1.5vw,16px)}
+.lab .tag{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.suit{font:18px 'Lilita One',sans-serif;color:#fff;flex:none;width:16px;text-align:center;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.lane.now .lab .tag{box-shadow:0 0 0 3px var(--duck),0 0 0 6px rgba(255,204,26,.3)}
+.duck{position:absolute;top:50%;z-index:2;width:var(--dw);--dw:clamp(30px,5.4vw,66px);left:calc(100% / 16 * var(--p) + (100% / 16 - var(--dw)) / 2);transform:translateY(-58%);transition:left .8s cubic-bezier(.3,1.4,.5,1);filter:drop-shadow(0 4px 2px rgba(0,30,50,.35))}
+.duck svg{display:block;width:100%;height:auto;animation:bob 1.7s ease-in-out infinite;position:relative;z-index:1}
+.duck.go::before{content:"";position:absolute;right:55%;top:58%;width:140%;height:30%;border-radius:50%;background:linear-gradient(to left,rgba(255,255,255,.75),transparent);animation:wake 1s ease-out forwards}
+.duck.stuck svg{animation:none;filter:sepia(.7) brightness(.75)}
 .duck.won svg{animation:hop .5s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-3px) rotate(-3deg)}}
-@keyframes hop{50%{transform:translateY(-10px)}}
-.key{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;color:#fff;font-size:14px}
-.key span{display:flex;align-items:center;gap:6px}.key svg{width:20px}
+@keyframes hop{50%{transform:translateY(-12px)}}
+@keyframes wake{from{opacity:1;transform:scaleX(.4);transform-origin:right}to{opacity:0;transform:scaleX(1)}}
+.emptyp{padding:60px 10px;text-align:center;color:#e8fbfd;font-size:18px}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:14px;color:#eafcff;font-size:14px;font-weight:600}
+.key span{display:flex;align-items:center;gap:6px}.key svg{width:22px}
 </style>
-<section id="pondband" class="host"><div class="wrap" id="pond"></div></section>
+<main class="stage host">
+ <div class="pondcol">
+  <section id="pondwrap" aria-label="The pond">
+   <svg class="pad p1" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 50L95 40A46 46 0 1 1 80 18Z" fill="#3e8f3a"/><path d="M50 50L95 40A46 46 0 1 1 80 18Z" fill="none" stroke="#2c6e2a" stroke-width="2"/></svg>
+   <svg class="pad p2" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 50L92 60A46 46 0 1 1 70 10Z" fill="#4a9e3f"/><circle cx="40" cy="40" r="9" fill="#f6a5c0"/><circle cx="40" cy="40" r="4" fill="#ffcc1a"/></svg>
+   <div id="pond"></div>
+  </section>
+
+  <style>
+  #over{position:absolute;inset:0;display:grid;place-items:center;padding:30px;background:rgba(10,34,56,.42);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);border-radius:28px;z-index:3}
+  #over[hidden]{display:none}
+  .ticket{color-scheme:light;--line:#dde6ee;--mut:#5a6c80;--btn:#e9eff5;--txt:#13233a;background:#fff;color:#13233a;width:min(780px,100%);max-height:100%;overflow:auto;border-radius:22px;padding:24px;box-shadow:0 14px 0 rgba(0,0,0,.28);border-top:12px solid var(--duck)}
+  .ticket h2{font-size:clamp(28px,3.4vw,40px);margin-bottom:14px}
+  @media(max-width:720px){#over{position:static;padding:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none}.ticket{max-height:none}}
+  .big{width:100%;min-height:62px;margin-top:18px;font:26px 'Lilita One',sans-serif;background:var(--duck);color:#3a2a00;border-radius:16px;box-shadow:0 6px 0 var(--duck2)}
+  .big:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 var(--duck2)}
+  .prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;padding:12px 0 12px 12px;border-bottom:1px solid var(--line);border-left:6px solid var(--c)}
+  .prow input,.fld{min-height:44px;font-size:16px;border:2px solid var(--line);border-radius:12px;padding:0 12px;background:transparent;width:100%}
+  .prow .opts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:14px;color:var(--mut)}
+  .pick{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  select{min-height:44px;font-size:16px;border-radius:12px;border:2px solid var(--line);background:transparent;padding:0 8px}
+  .ticket select{background:#fff}
+  .step{display:flex;align-items:center;gap:6px}.step button{width:44px;padding:0}.step b{min-width:22px;text-align:center;font-size:20px;color:var(--txt)}
+  .rowbtns{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+  .tog{display:flex;align-items:center;gap:8px;font-size:15px}.tog input{width:22px;height:22px;accent-color:var(--water)}
+  .dot{width:44px;padding:0;border-radius:50%;background:var(--c);color:var(--k,#fff);border:3px solid rgba(0,0,0,.15)}
+  .dot.on{border-color:var(--txt);box-shadow:0 0 0 3px var(--duck)}
+  .dot:disabled{opacity:.18}
+  .badge{font-size:12px;font-weight:800;background:var(--btn);border-radius:6px;padding:1px 7px;margin-left:6px}
+  .jbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;background:#fff6d6;border:2px solid var(--duck);border-radius:14px;padding:10px 12px;margin:0 0 18px}
+  .jbar label{font-weight:800}.jbar div{display:flex;gap:8px;flex:1 1 240px;max-width:320px}.jbar input{text-transform:uppercase;background:#fff}.jbar button{background:var(--ink);color:#fff;flex:none}
+  .qr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center;background:#f2f8fb;border:3px dashed #b9d3e0;border-radius:18px;padding:16px;margin-bottom:16px}
+  @media(max-width:520px){.qr{grid-template-columns:minmax(0,1fr)}}
+  #qrbox{background:#fff;padding:8px;border-radius:12px;width:176px;height:176px}
+  #qrbox img,#qrbox canvas{width:160px!important;height:160px!important}
+  .qbig #qrbox{width:248px;height:248px}.qbig #qrbox img,.qbig #qrbox canvas{width:232px!important;height:232px!important}
+  .qr h3{font-size:26px}.qr code{font-size:13px;overflow-wrap:anywhere;color:var(--mut)}
+  .code{font:46px/1.1 'Lilita One',sans-serif;letter-spacing:.06em;color:var(--water)}
+  .lob{display:grid;gap:6px;margin:6px 0 12px}
+  .lob>div{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.lob svg{width:42px;flex:none}.lob span{flex:1}
+  .lob .empty{color:var(--mut);border:0}
+  .lobgrid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:start}.lobgrid .qr{grid-template-columns:minmax(0,1fr);margin:0;max-width:290px}
+  @media(max-width:760px){.lobgrid{grid-template-columns:minmax(0,1fr)}.lobgrid .qr{max-width:none}}
+  .win{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.win svg{width:90px;animation:hop .6s ease-in-out infinite}
+  .res{list-style:none;padding:0;margin:0;display:grid;gap:6px}.res li{padding:8px 12px;background:#f2f6f9;border-radius:10px}
+  </style>
+  <div id="over" hidden></div>
+
+  <style>
+  #dock:empty{display:none}
+  .dockin{background:var(--board);border:3px solid var(--board2);border-radius:24px;padding:16px 18px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:20px;align-items:center;box-shadow:0 8px 0 rgba(0,0,0,.3)}
+  @media(max-width:720px){.dockin{grid-template-columns:auto minmax(0,1fr)}.flip{grid-column:1/-1}}
+  .pc{width:112px;aspect-ratio:5/7;border-radius:12px;background:#fff;color:#111;border:6px solid var(--c,#ccc);display:grid;place-items:center;font:44px/1 'Lilita One',sans-serif;position:relative;box-shadow:0 6px 0 rgba(0,0,0,.3);flex:none;animation:pop .4s ease;text-align:center}
+  .pc small{position:absolute;top:6px;left:8px;font-size:17px}
+  .pc .mini{position:absolute;bottom:5px;right:5px;width:32px}
+  .pc.back{background:repeating-linear-gradient(45deg,var(--red) 0 8px,#fff 8px 16px);border-color:#fff}
+  .pc.egg{background:radial-gradient(circle at 40% 35%,#fff6c8,#f5c518 60%,#c99700);border-color:#fff3b0;font-size:20px}
+  .pc.ev{background:var(--ink);color:var(--duck);border-color:var(--duck);font-size:19px;padding:8px}
+  @keyframes pop{from{transform:rotateY(85deg) scale(.9)}}
+  .upnext{font:22px 'Lilita One',sans-serif;display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--mut)}
+  .upnext .tag{font-size:28px;line-height:1.35}
+  .cap{font-size:19px;font-weight:800;margin-top:6px}
+  .cap small{display:block;font-weight:600;color:var(--mut);font-size:15px}
+  .call{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .call>span{font-size:14px;color:var(--mut);flex-basis:100%}
+  .flip{background:var(--duck);color:#3a2a00;font:30px/1 'Lilita One',sans-serif;min-height:96px;padding:0 34px;border-radius:20px;box-shadow:0 7px 0 var(--duck2);display:grid;place-items:center;align-content:center;gap:6px}
+  .flip small{font:800 13px Nunito,sans-serif;opacity:.65}
+  .flip:active:not(:disabled){transform:translateY(5px);box-shadow:0 2px 0 var(--duck2)}
+  </style>
+  <section id="dock" aria-label="Turn controls"></section>
+ </div>
+
+ <style>
+ aside{background:var(--board);border:3px solid var(--board2);border-radius:24px;padding:18px;box-shadow:0 8px 0 rgba(0,0,0,.3);position:sticky;top:14px}
+ @media(max-width:1020px){aside{position:static}}
+ aside h2{color:var(--duck);font-size:30px;margin-bottom:10px}
+ .sr{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 10px;border-radius:14px;border-left:6px solid var(--c)}
+ .sr+.sr{margin-top:6px}
+ .sr.now{background:var(--board2)}
+ .sr .who b{display:block;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sr .who small{color:var(--mut);font-size:13px}
+ .fe{text-align:right}.fe b{font:36px/1 'Lilita One',sans-serif;color:var(--duck);display:inline-block}
+ .fe b.bump{animation:bump .6s ease}
+ @keyframes bump{40%{transform:scale(1.45);color:#fff}}
+ .fe small{display:block;color:var(--mut);font-size:12px}
+ .tools{grid-column:2/-1;display:flex;gap:6px;flex-wrap:wrap}
+ .tools button{min-height:34px;font-size:13px;padding:0 10px}
+ .egg{background:var(--duck);color:#3a2a00}
+ .sbempty{color:var(--mut)}
+ aside h3{font-size:20px;margin:18px 0 6px;color:#fff}
+ #log{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto;font-size:14px;color:var(--mut)}
+ #log li{padding:5px 0;border-bottom:1px solid var(--line)}
+ #log li:first-child{color:#fff;font-weight:800}
+ .reset{margin-top:14px;width:100%}
+ </style>
+ <aside aria-label="Scoreboard">
+  <h2>Feathers</h2>
+  <div id="board"></div>
+  <h3>Pond report</h3>
+  <ul id="log"></ul>
+ </aside>
+</main>
 
 <style>
-#play{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;padding-block:22px}
-@media(max-width:820px){#play{grid-template-columns:minmax(0,1fr)}}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
-.panel h2{font-size:26px;margin-bottom:12px}
-.turn{font-size:20px;margin-bottom:12px}
-.cardrow{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
-.pc{width:118px;aspect-ratio:5/7;border-radius:12px;background:#fff;color:#111;border:6px solid var(--c,#ccc);display:grid;place-items:center;font:700 44px/1 Fredoka,sans-serif;position:relative;box-shadow:0 6px 16px rgba(0,0,0,.18);flex:none;animation:pop .35s ease;text-align:center}
-.pc small{position:absolute;top:6px;left:8px;font-size:18px}
-.pc .mini{position:absolute;bottom:6px;right:6px;width:34px}
-.pc.back{background:repeating-linear-gradient(45deg,var(--deep) 0 8px,#1b6577 8px 16px);border-color:#fff}
-.pc.egg{background:radial-gradient(circle at 40% 35%,#fff6c8,#f5c518 60%,#c99700);border-color:#fff3b0;font-size:20px}
-.pc.ev{background:var(--deep);color:var(--acc);border-color:var(--acc);font-size:19px;padding:8px}
-@keyframes pop{from{transform:rotateY(80deg) scale(.9)}}
-.cap{font-size:18px;font-weight:800;flex:1 1 180px}
-.cap small{display:block;font-weight:600;color:var(--mut);font-size:15px}
-.big{width:100%;min-height:58px;margin-top:16px;font:700 22px Fredoka,sans-serif;background:var(--acc);color:#3a2a00;border-radius:16px}
-.call{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.call>span{font-size:14px;color:var(--mut);flex-basis:100%}
-.dot{width:44px;padding:0;border-radius:50%;background:var(--c);color:var(--k,#fff);border:3px solid rgba(0,0,0,.12)}
-.dot.on{border-color:var(--ink);box-shadow:0 0 0 3px var(--acc)}
-.dot:disabled{opacity:.2}
-.meta{color:var(--mut);font-size:14px;margin:8px 0 0}
-.prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
-.prow input,.fld{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:transparent;width:100%}
-.prow .opts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:14px;color:var(--mut)}
-.pick{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-select{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 8px}
-.step{display:flex;align-items:center;gap:6px}.step button{width:44px;padding:0}.step b{min-width:20px;text-align:center;color:var(--ink);font-size:18px}
-.rowbtns{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
-.tog{display:flex;align-items:center;gap:8px;font-size:15px}.tog input{width:22px;height:22px;accent-color:var(--deep)}
-.res li{margin:4px 0}
-.win{font-size:clamp(26px,4vw,38px);margin-bottom:12px}
-.badge{font-size:12px;font-weight:800;background:var(--line);border-radius:6px;padding:1px 6px;margin-left:6px;color:var(--ink)}
-.joinc{margin-bottom:14px;font-size:15px}.joinc summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mut);font-weight:800}
-.qr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center;background:light-dark(#f3faf9,#0b2a33);border:2px dashed var(--line);border-radius:16px;padding:14px;margin-bottom:16px}
-@media(max-width:480px){.qr{grid-template-columns:minmax(0,1fr)}}
-#qrbox{background:#fff;padding:8px;border-radius:10px;width:176px;height:176px}
-#qrbox img,#qrbox canvas{width:160px!important;height:160px!important}
-.qbig #qrbox{width:248px;height:248px}.qbig #qrbox img,.qbig #qrbox canvas{width:232px!important;height:232px!important}.qbig .code{font-size:44px}
-.lob{display:grid;gap:8px;margin:4px 0 12px}.lob div{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.lob svg{width:40px;flex:none}.lob span{flex:1}
-.lob .empty{color:var(--mut);border:0}
-.qr code{font-size:13px;overflow-wrap:anywhere}
-.qr .code{font:700 30px Fredoka,sans-serif;letter-spacing:.08em}
-</style>
-<section class="wrap host" id="play">
-  <div class="panel" id="side"></div>
-  <div>
-    <style>
-    .pl{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
-    .pl .who b{display:block;font-size:17px}.pl .who small{color:var(--mut);font-size:13px}
-    .fe{text-align:right}.fe b{font:700 32px/1 Fredoka,sans-serif}
-    .fe small{display:block;color:var(--mut);font-size:13px}
-    .tools{grid-column:2/-1;display:flex;gap:8px;flex-wrap:wrap}
-    .tools button{min-height:36px;font-size:14px;padding:0 12px}
-    .egg{background:var(--acc);color:#3a2a00}
-    #log{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto;font-size:15px}
-    #log li{padding:6px 0;border-bottom:1px solid var(--line)}
-    #log li:first-child{font-weight:800}
-    </style>
-    <div class="panel">
-      <h2>Feathers</h2>
-      <div id="board"></div>
-    </div>
-    <div class="panel" style="margin-top:20px">
-      <h2>Pond report</h2>
-      <ul id="log"></ul>
-    </div>
-  </div>
-</section>
-
-<style>
-#phone{max-width:520px;margin:0 auto;padding:18px 16px 40px;display:grid;gap:16px}
+#phone{max-width:520px;margin:0 auto;padding:34px 16px 40px;display:grid;gap:16px}
+.panel{background:var(--board);border:3px solid var(--board2);border-radius:22px;padding:18px;box-shadow:0 6px 0 rgba(0,0,0,.3)}
+.panel h2{font-size:28px;margin-bottom:10px;color:var(--duck)}
 #phone .me{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center}
-#phone .me b.n{font:700 34px/1 Fredoka,sans-serif}
-.bars{display:grid;gap:6px}
+#phone .me b.n{font:40px/1 'Lilita One',sans-serif;color:var(--duck)}
+#phone .fld{background:rgba(255,255,255,.06);border-color:var(--line)}
+#phone .turn{font:22px 'Lilita One',sans-serif}
+.bars{display:grid;gap:8px}
 .bar{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px;align-items:center;font-size:14px}
-.bar i{display:block;height:14px;border-radius:8px;background:var(--c);width:calc(var(--w) * 1%);min-width:14px;transition:width .5s;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.bar i{display:block;height:16px;border-radius:8px;background:var(--c);width:calc(var(--w) * 1%);min-width:16px;transition:width .6s;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
 .bar span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#phone .gl button{border-color:var(--c)}
 </style>
 <section id="phone"></section>
 
 <style>
-#rules{padding-bottom:36px}
-#rules details{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:4px 18px}
-#rules summary{font:600 20px Fredoka,sans-serif;min-height:48px;display:flex;align-items:center;cursor:pointer}
-#rules .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:4px 28px;padding-bottom:12px}
-#rules h3{font-size:18px;margin:12px 0 4px}
-#rules ul{margin:0;padding-left:20px}
-footer{background:var(--deep);color:#bfe3e6;font-size:14px}
-footer .wrap{padding-block:16px}
-</style>
-<section class="wrap host" id="rules">
-  <details>
-    <summary>House rules</summary>
-    <div class="cols">
-      <div><h3>Moving</h3><ul>
-        <li>Each duck gets a suit (♠ ♥ ♦ ♣). The card's suit picks the duck. Five or more players shuffle in a second deck, and the duck on the card shows whose it is.</li>
-        <li>Number card: 1 space. J, Q, K: 2 spaces.</li>
-        <li>Aces are events. One Golden Egg hides in the deck.</li>
-        <li>First duck to the Nest (space 15) wins.</li></ul></div>
-      <div><h3>Hazards</h3><ul>
-        <li>Mud (4): stuck. You take 1 feather every flip until your duck's card comes up to free it.</li>
-        <li>Whirlpool (8): back to 5. You hand out 2 feathers.</li>
-        <li>Breadcrumbs (11): extra space. Everyone else takes 1.</li>
-        <li>Fox (13): roll a die. Odd sends your duck home and you take 3.</li></ul></div>
-      <div><h3>Events</h3><ul>
-        <li>A♠ Duck Swap: two ducks trade places.</li>
-        <li>A♥ Splash Zone: everyone takes 1.</li>
-        <li>A♦ Quack Off: the two last ducks play rock-paper-scissors. Loser takes 2.</li>
-        <li>A♣ Migration: every duck back 1, the leader takes 1.</li></ul></div>
-      <div><h3>Finish</h3><ul>
-        <li>The winner hands out feathers equal to the number of players.</li>
-        <li>Backed the winner: safe. Otherwise take what you bet.</li>
-        <li>Last place takes 2.</li>
-        <li>Duckling calls: call the next duck. Right, hand out 1. Wrong, take 1.</li>
-        <li>Golden Egg: cancels one feather whenever you like.</li></ul></div>
-    </div>
-  </details>
-</section>
-<footer class="host"><div class="wrap">Clean version: feathers are just points. Most feathers at the end of the night does a duck walk across the room.</div></footer>
-
-<style>
-#modal{position:fixed;inset:0;background:rgba(4,25,30,.6);display:grid;place-items:center;padding:16px;z-index:10}
-#modal[hidden]{display:none}
-.mbox{background:var(--card);border-radius:20px;padding:22px;width:min(480px,100%);box-shadow:0 20px 50px rgba(0,0,0,.35)}
-.mbox h2{font-size:28px;margin-bottom:6px}
+#modal,#rulesbox{position:fixed;inset:0;background:rgba(6,20,34,.66);display:grid;place-items:center;padding:16px;z-index:10}
+#modal[hidden],#rulesbox[hidden]{display:none}
+.mbox{max-width:500px}
 .mbox p{margin:0 0 14px;color:var(--mut)}
 .gl{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
-.gl button{display:flex;justify-content:space-between;align-items:center;gap:8px;border:3px solid var(--c);background:transparent}
+.gl button{display:flex;justify-content:space-between;align-items:center;gap:8px;border:3px solid var(--c);background:transparent;min-height:52px}
 .gl button b{background:var(--c);color:var(--k,#fff);border-radius:8px;padding:0 8px}
-.left2{font:700 20px Fredoka,sans-serif;margin:14px 0 0;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.left2{font:22px 'Lilita One',sans-serif;margin:14px 0 0;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .qo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.qo button{min-height:70px;background:var(--c);color:var(--k,#fff);font:700 20px Fredoka,sans-serif}
+.qo button{min-height:76px;background:var(--c);color:var(--k,#fff);font:22px 'Lilita One',sans-serif}
+.rules{width:min(900px,100%)}
+.rules .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:4px 28px}
+.rules h3{font-size:20px;margin:14px 0 4px}
+.rules ul{margin:0;padding-left:20px}
+.rules .hd{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.rules .hd h2{margin:0}
 </style>
 <div id="modal" class="host" hidden></div>
+<div id="rulesbox" class="host" hidden><div class="ticket rules" role="dialog" aria-modal="true" aria-labelledby="rt">
+ <div class="hd"><h2 id="rt">House rules</h2><button data-a="rules">Close</button></div>
+ <div class="cols">
+  <div><h3>Moving</h3><ul>
+   <li>Each duck gets a suit (♠ ♥ ♦ ♣). The card's suit picks the duck. Five or more players shuffle in a second deck, and the duck on the card shows whose it is.</li>
+   <li>Number card: 1 space. J, Q, K: 2 spaces.</li>
+   <li>Aces are events. One Golden Egg hides in the deck.</li>
+   <li>First duck to the Nest (space 15) wins.</li></ul></div>
+  <div><h3>Hazards</h3><ul>
+   <li>Mud (4): stuck. You take 1 feather every flip until your duck's card comes up to free it.</li>
+   <li>Whirlpool (8): back to 5. You hand out 2 feathers.</li>
+   <li>Breadcrumbs (11): extra space. Everyone else takes 1.</li>
+   <li>Fox (13): roll a die. Odd sends your duck home and you take 3.</li></ul></div>
+  <div><h3>Events</h3><ul>
+   <li>A♠ Duck Swap: two ducks trade places.</li>
+   <li>A♥ Splash Zone: everyone takes 1.</li>
+   <li>A♦ Quack Off: the two last ducks play rock-paper-scissors. Loser takes 2.</li>
+   <li>A♣ Migration: every duck back 1, the leader takes 1.</li></ul></div>
+  <div><h3>Finish</h3><ul>
+   <li>The winner hands out feathers equal to the number of players.</li>
+   <li>Backed the winner: safe. Otherwise take what you bet.</li>
+   <li>Last place takes 2.</li>
+   <li>Duckling calls: call the next duck. Right, hand out 1. Wrong, take 1.</li>
+   <li>Golden Egg: cancels one feather whenever you like.</li></ul></div>
+ </div>
+ <p class="meta">Clean version: feathers are just points. Most feathers at the end of the night does a duck walk across the room.</p>
+</div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
@@ -292,17 +340,27 @@ function quackLost(id){const q=S.queue[0],p=P(id);if(!q||q.type!=='quack'||(id!=
 function useEgg(p){if(p&&p.eggs){p.eggs--;add(p,-1);log(`${p.name} cracked a Golden Egg: −1.`)}}
 
 /* ---- host rendering ---- */
-let pondKey='';
+let pondKey='';const prevPos={},prevF={};
+const sty=c=>`--c:${colOf(c).c};--k:${colOf(c).k}`;
+function laneCells(){return Array.from({length:16},(_,i)=>{const h=HZ[i];
+ return`<div class="c ${i===0?'dock':i===FIN?'fin':h||''}">${h?`<span class="hz">${ICON[h]}</span>`:''}${i===FIN?`<span class="hz">${ICON.nest}</span>`:''}</div>`}).join('')}
 function pondBuild(){
  pondKey=S.players.map(p=>p.id+':'+p.c).join(',');
- const hdr=Array.from({length:16},(_,i)=>`<div>${i===0?'Start':i===FIN?ICON.nest:HZ[i]?ICON[HZ[i]]:i}</div>`).join('');
+ const hdr=Array.from({length:16},(_,i)=>`<div>${i===0?'':i===FIN?'<span class="nesthd">Nest</span>':`<b class="buoy">${i}</b>`}</div>`).join('');
  $('pond').innerHTML=`<div class="row hdr"><div></div><div class="cells">${hdr}</div></div>`+
- S.players.map(p=>`<div class="row lane"><div class="lab" id="lb${p.id}"></div><div class="cells">${Array.from({length:16},(_,i)=>`<div class="${i===0?'z0':i===FIN?'zf':HZ[i]||''}"></div>`).join('')}<div class="duck" id="dk${p.id}" style="--p:0">${duckSVG(colOf(p.c).c)}</div></div></div>`).join('')+
+ (S.players.length?S.players.map(p=>`<div class="row lane" id="ln${p.id}"><div class="lab" id="lb${p.id}"></div><div class="cells">${laneCells()}<div class="duck" id="dk${p.id}" style="--p:${p.pos}">${duckSVG(colOf(p.c).c)}</div></div></div>`).join('')
+ :'<div class="emptyp">The pond is empty. Ducks paddle in here as players join.</div>')+
  `<div class="key">${Object.keys(HZN).map(k=>`<span>${ICON[k]}${HZN[k]}</span>`).join('')}<span>${ICON.nest}Nest</span></div>`;
 }
 function pondUpdate(){
  if(pondKey!==S.players.map(p=>p.id+':'+p.c).join(','))pondBuild();
- S.players.forEach(p=>{const e=$('dk'+p.id);if(!e)return;e.style.setProperty('--p',p.pos);e.classList.toggle('stuck',!!p.stuck);e.classList.toggle('won',S.phase==='results'&&S.result?.id===p.id);$('lb'+p.id).innerHTML=`<span style="color:#fff;font-weight:800">${suitOf(p)}</span> `+T(p)});
+ const now=S.phase==='race'?cur():null;
+ S.players.forEach(p=>{const e=$('dk'+p.id);if(!e)return;
+  if(prevPos[p.id]!=null&&prevPos[p.id]!==p.pos){e.classList.remove('go');void e.offsetWidth;e.classList.add('go');setTimeout(()=>e.classList.remove('go'),1000)}
+  prevPos[p.id]=p.pos;
+  e.style.setProperty('--p',p.pos);e.classList.toggle('stuck',!!p.stuck);e.classList.toggle('won',S.phase==='results'&&S.result?.id===p.id);
+  $('ln'+p.id).classList.toggle('now',now===p);
+  $('lb'+p.id).innerHTML=`<span class="suit">${suitOf(p)}</span>${T(p)}`});
 }
 function cardHTML(c){
  if(!c)return'<div class="pc back" aria-label="Deck"></div>';
@@ -316,62 +374,70 @@ function qrHTML(big){
  const url=BASE+'#join-'+S.code;
  const st={off:'Connecting…',on:'Ready for phones',none:'Phones can’t connect from this view. Play on this screen instead.'}[roomState]||'';
  const n=S.players.filter(p=>p.pid).length;
- return`<div class="qr${big?' qbig':''}"><div id="qrbox" data-sz="${big?232:160}" aria-label="QR code to join"></div><div><h3>Scan to join</h3><p class="meta" style="margin:4px 0 8px">${esc(st)}${n?` · ${n} phone${n>1?'s':''} in`:''}</p>
+ return`<div class="qr${big?' qbig':''}"><div id="qrbox" data-sz="${big?232:160}" aria-label="QR code to join"></div><div><h3>Scan to join</h3><p class="meta" style="margin:4px 0 8px">${esc(st)}${n?`, ${n} phone${n>1?'s':''} in`:''}</p>
  <div class="code">${esc(S.code.toUpperCase())}</div><code>${esc(url)}</code>
- <p class="meta">Friends must be signed in to Claude and invited to this page. If the QR opens the game without a join screen, tap “Join a game with its code” and type the code. Phones join between races.</p></div></div>`;
+ <p class="meta">Friends need to be signed in to Claude and invited to this page. If the QR opens this lobby instead of a join screen, type the code into “Joining a friend’s game” at the top.</p></div></div>`;
 }
-function sideHTML(){
- if(S.phase==='lobby'){const ok=S.players.length>=2;return`<h2>Lobby</h2>${qrHTML(true)}
- <h3 style="margin:6px 0">In the pond (${S.players.length}/8)</h3>
+const joinBar=()=>`<form class="jbar" data-f="jc"><label for="jc">Joining a friend’s game from your phone?</label><div><input id="jc" class="fld" maxlength="8" placeholder="Game code" autocomplete="off" autocapitalize="characters"><button>Join game</button></div></form>`;
+function overHTML(){
+ if(S.phase==='race')return'';
+ if(S.phase==='lobby'){const ok=S.players.length>=2;return`<div class="ticket">${joinBar()}<h2>Lobby</h2><div class="lobgrid">${S.mp?qrHTML(true):''}<div>
+ <h3 style="margin:0 0 6px">In the pond (${S.players.length}/8)</h3>
  <div class="lob">${S.players.length?S.players.map(p=>`<div>${duckSVG(colOf(p.c).c)}<span>${T(p)}${p.pid?'<span class="badge">phone</span>':''}</span><button data-a="rm" data-id="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`).join(''):'<div class="empty">Nobody yet. Ducks show up here as people join.</div>'}</div>
  <div class="rowbtns"><input id="lbn" class="fld" style="max-width:220px" maxlength="16" placeholder="Name" aria-label="Add a player on this screen"><button data-a="ladd" ${S.players.length>=8?'disabled':''}>Add on this screen</button></div>
  <button class="big" data-a="lineup" ${ok?'':'disabled'}>${ok?'Everyone’s in: place bets':'Need at least 2 players'}</button>
- ${S.mp?`<p class="meta"><button data-a="solo" style="min-height:36px">Skip phones, play on one screen</button></p>`:''}`}
- if(S.phase==='setup'){const used=new Set(S.players.map(p=>p.c));return`<h2>Race ${S.race}: line up</h2>${S.mp?'':`<details class="joinc"><summary>On a phone? Join a game with its code</summary><div class="rowbtns" style="margin:8px 0 4px"><input id="jc" class="fld" style="max-width:160px" maxlength="8" placeholder="Code" autocomplete="off" aria-label="Game code"><button data-a="jc">Join</button></div></details>`}${qrHTML()}
- ${S.players.map((p,i)=>`<div class="prow"><input id="nm${p.id}" data-id="${p.id}" class="nm" value="${esc(p.name)}" maxlength="16" aria-label="Player ${i+1} name">
+ ${S.mp?`<div class="rowbtns"><button data-a="solo">Skip phones, play on one screen</button></div>`:''}</div></div></div>`}
+ if(S.phase==='setup'){const used=new Set(S.players.map(p=>p.c));return`<div class="ticket">${joinBar()}<h2>Race ${S.race}: place your bets</h2>${qrHTML()}
+ ${S.players.map((p,i)=>`<div class="prow" style="${sty(p.c)}"><input id="nm${p.id}" data-id="${p.id}" class="nm" value="${esc(p.name)}" maxlength="16" aria-label="Player ${i+1} name">
  <button data-a="rm" data-id="${p.id}" aria-label="Remove ${esc(p.name)}" ${S.players.length<3?'disabled':''}>Remove</button>
- <div class="opts"><span>Suit <b style="color:var(--ink);font-size:18px">${SU[i%4]}</b></span><span class="pick">Duck ${COL.map((x,ci)=>`<button class="dot ${p.c===ci?'on':''}" style="--c:${x.c};--k:${x.k}" data-a="col" data-id="${p.id}" data-c="${ci}" aria-label="${x.n}" aria-pressed="${p.c===ci}" ${used.has(ci)&&p.c!==ci?'disabled':''}></button>`).join('')}</span>
+ <div class="opts"><span>Suit <b style="color:var(--txt);font-size:18px">${SU[i%4]}</b></span><span class="pick">Duck ${COL.map((x,ci)=>`<button class="dot ${p.c===ci?'on':''}" style="--c:${x.c};--k:${x.k}" data-a="col" data-id="${p.id}" data-c="${ci}" aria-label="${x.n}" aria-pressed="${p.c===ci}" ${used.has(ci)&&p.c!==ci?'disabled':''}></button>`).join('')}</span>
  <span class="pick">Bets on <select data-bd="${p.id}" aria-label="Duck ${esc(p.name)} bets on">${S.players.map(q=>`<option value="${q.id}" ${p.bd===q.id?'selected':''}>${esc(q.name)}</option>`).join('')}</select></span>
  <span class="step"><button data-a="bm" data-id="${p.id}" aria-label="Fewer feathers">−</button><b>${p.bet}</b><button data-a="bp" data-id="${p.id}" aria-label="More feathers">+</button> feathers</span>${p.pid?'<span class="badge">phone</span>':''}</div></div>`).join('')}
  <div class="rowbtns"><button data-a="addp" ${S.players.length>=8?'disabled':''}>Add player</button>
- <button data-a="mp">${S.mp?'Phones off':'Let phones join'}</button>
+ <button data-a="mp">${S.mp?'Turn phones off':'Let phones join'}</button>
  <label class="tog"><input type="checkbox" id="dl" ${S.dl?'checked':''}> Duckling calls</label></div>
- <button class="big" data-a="start">Start race ${S.race}</button>`}
- if(S.phase==='race'){const fl=cur(),c=S.card;
-  const sub=!c?'Flip to start the race':c.egg?'Keep it to cancel a feather':c.ev!=null?'Ace: event card':c.r>10?'Face card: 2 spaces':'Number card: 1 space';
-  return`<div class="turn">Up next: ${T(fl)}${fl.pid?'<span class="badge">flips on phone</span>':''}</div>
-  <div class="cardrow">${cardHTML(c)}<div class="cap">${esc(S.cap||'Ducks at the start')}<small>${sub}</small></div></div>
-  ${S.dl?`<div class="call"><span>Duckling call (optional): ${esc(fl.name)}, pick the next duck to move</span>${S.players.map(p=>`<button class="dot ${S.call===p.id?'on':''}" style="--c:${colOf(p.c).c};--k:${colOf(p.c).k}" data-a="call" data-id="${p.id}" aria-label="Call ${esc(p.name)}" aria-pressed="${S.call===p.id}"></button>`).join('')}</div>`:''}
-  <button class="big" data-a="flip" ${S.queue.length?'disabled':''}>Flip a card</button>
-  <p class="meta">${S.deck.length} cards left in the deck</p>`}
+ <button class="big" data-a="start">Start race ${S.race}</button></div>`}
  const w=P(S.result.id);
- return`<h2 class="win">${T(w)} wins race ${S.race}</h2><ul class="res">${S.result.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>
- <button class="big" data-a="next" ${S.queue.length?'disabled':''}>Line up race ${S.race+1}</button>`;
+ return`<div class="ticket"><h2 class="win">${duckSVG(colOf(w?.c).c)}<span>${T(w)} wins race ${S.race}</span></h2><ul class="res">${S.result.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>
+ <button class="big" data-a="next" ${S.queue.length?'disabled':''}>Line up race ${S.race+1}</button></div>`;
 }
-function boardHTML(){
- return S.players.map(p=>`<div class="pl"><span>${duckSVG(colOf(p.c).c)}</span>
- <div class="who"><b>${suitOf(p)} ${esc(p.name)}</b><small>${p.bet} on ${esc(P(p.bd)?.name||p.name)}${p.pid?' · phone':''}</small></div>
- <div class="fe"><b>${p.f}</b><small>${p.t} tonight</small></div>
- <div class="tools"><button data-a="m" data-id="${p.id}" aria-label="Remove a feather from ${esc(p.name)}">−1</button><button data-a="p" data-id="${p.id}" aria-label="Add a feather to ${esc(p.name)}">+1</button>${p.eggs?`<button class="egg" data-a="egg" data-id="${p.id}">Use Golden Egg (${p.eggs})</button>`:''}</div></div>`).join('')+
- `<div class="rowbtns"><button data-a="reset">${resetArm?'Tap again to reset everything':'New game night'}</button></div>`;
+function dockHTML(){
+ const fl=cur(),c=S.card;
+ const sub=!c?'Flip to start the race':c.egg?'Keep it to cancel a feather':c.ev!=null?'Ace: event card':c.r>10?'Face card: 2 spaces':'Number card: 1 space';
+ return`<div class="dockin"><div>${cardHTML(c)}</div>
+ <div><div class="upnext">Up next ${T(fl)}${fl.pid?'<span class="badge">flips on phone</span>':''}</div>
+ <div class="cap">${esc(S.cap||'Ducks on the dock, ready to paddle')}<small>${sub}. ${S.deck.length} cards left.</small></div>
+ ${S.dl?`<div class="call"><span>Duckling call (optional): pick the next duck to move</span>${S.players.map(p=>`<button class="dot ${S.call===p.id?'on':''}" style="${sty(p.c)}" data-a="call" data-id="${p.id}" aria-label="Call ${esc(p.name)}" aria-pressed="${S.call===p.id}"></button>`).join('')}</div>`:''}</div>
+ <button class="flip" data-a="flip" ${S.queue.length?'disabled':''}>Flip a card<small>or press space</small></button></div>`;
+}
+function boardHTML(bumps=new Set()){
+ const now=S.phase==='race'?cur():null;
+ return(S.players.length?S.players.map(p=>`<div class="sr ${now===p?'now':''}" style="${sty(p.c)}"><span>${duckSVG(colOf(p.c).c)}</span>
+ <div class="who"><b>${suitOf(p)} ${esc(p.name)}</b><small>Bet ${p.bet} on ${esc(P(p.bd)?.name||p.name)}${p.pid?', on phone':''}</small></div>
+ <div class="fe"><b class="${bumps.has(p.id)?'bump':''}">${p.f}</b><small>${p.t} tonight</small></div>
+ <div class="tools"><button data-a="m" data-id="${p.id}" aria-label="Remove a feather from ${esc(p.name)}">−1</button><button data-a="p" data-id="${p.id}" aria-label="Add a feather to ${esc(p.name)}">+1</button>${p.eggs?`<button class="egg" data-a="egg" data-id="${p.id}">Use Golden Egg (${p.eggs})</button>`:''}</div></div>`).join('')
+ :'<p class="sbempty">No ducks yet.</p>')+
+ `<button class="reset" data-a="reset">${resetArm?'Tap again to reset everything':'New game night'}</button>`;
 }
 function modalHTML(){
  const q=S.queue[0];if(!q)return'';
- if(q.type==='give'){const g=P(q.from);return`<div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt">${T(g)} hands out ${q.n}</h2><p>${esc(q.why)}. ${g?.pid?'They can pick on their phone, or tap here.':'Tap a player to give them a feather.'}</p>
- <div class="gl">${S.players.map(p=>p.id===q.from?'':`<button data-a="g" data-id="${p.id}" style="--c:${colOf(p.c).c};--k:${colOf(p.c).k}">${esc(p.name)}<b>${p.f}</b></button>`).join('')}</div>
+ if(q.type==='give'){const g=P(q.from);return`<div class="ticket mbox" role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt">${T(g)} hands out ${q.n}</h2><p>${esc(q.why)}. ${g?.pid?'They can pick on their phone, or tap here.':'Tap a player to give them a feather.'}</p>
+ <div class="gl">${S.players.map(p=>p.id===q.from?'':`<button data-a="g" data-id="${p.id}" style="${sty(p.c)}">${esc(p.name)}<b>${p.f}</b></button>`).join('')}</div>
  <div class="left2"><span>${q.left} left</span><button data-a="skip">Skip</button></div></div>`}
  const a=P(q.a),b=P(q.b);
- return`<div class="mbox" role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt">Quack Off</h2><p>${T(a)} vs ${T(b)}: rock-paper-scissors. Who lost? Loser takes 2.</p>
- <div class="qo">${[a,b].map(p=>`<button data-a="ql" data-id="${p.id}" style="--c:${colOf(p.c).c};--k:${colOf(p.c).k}">${esc(p.name)} lost</button>`).join('')}</div></div>`;
+ return`<div class="ticket mbox" role="dialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt">Quack Off</h2><p>${T(a)} vs ${T(b)}: rock-paper-scissors. Who lost? Loser takes 2.</p>
+ <div class="qo">${[a,b].map(p=>`<button data-a="ql" data-id="${p.id}" style="${sty(p.c)}">${esc(p.name)} lost</button>`).join('')}</div></div>`;
 }
-let qrDrawn='';
 function render(){
  if(S.turn>=S.players.length)S.turn=0;
  pondUpdate();
- $('sub').textContent=S.phase==='lobby'?'Lobby: waiting for ducks to join.':S.phase==='setup'?`Race ${S.race}: pick ducks and place bets.`:S.phase==='race'?`Race ${S.race} in progress`:`Race ${S.race} finished`;
+ $('sub').textContent=S.phase==='lobby'?'Lobby open':S.phase==='setup'?`Race ${S.race}: bets`:S.phase==='race'?`Race ${S.race} under way`:`Race ${S.race} finished`;
  const fa=document.activeElement,fid=fa?.id;
- $('side').innerHTML=sideHTML();$('board').innerHTML=boardHTML();
- if(fid&&$(fid)&&fa.tagName==='INPUT'){$(fid).focus()}
+ const ov=overHTML(),o=$('over');o.innerHTML=ov;o.hidden=!ov;document.body.classList.toggle('hasover',!!ov);
+ $('dock').innerHTML=S.phase==='race'?dockHTML():'';
+ const bumps=new Set(S.players.filter(p=>prevF[p.id]!=null&&p.f>prevF[p.id]).map(p=>p.id));
+ $('board').innerHTML=boardHTML(bumps);S.players.forEach(p=>prevF[p.id]=p.f);
+ if(fid&&$(fid)&&fa.tagName==='INPUT')$(fid).focus();
  $('log').innerHTML=S.log.map(m=>`<li>${esc(m)}</li>`).join('');
  const m=$('modal'),had=!m.hidden;m.innerHTML=modalHTML();m.hidden=!S.queue.length;
  if(S.queue.length&&!had)m.querySelector('button')?.focus();
@@ -426,9 +492,9 @@ document.addEventListener('click',e=>{
  if(document.body.classList.contains('ph'))return;
  const b=e.target.closest('button[data-a]');if(!b)return;
  const a=b.dataset.a,p=P(+b.dataset.id);
+ if(a==='rules'){const r=$('rulesbox');r.hidden=!r.hidden;if(!r.hidden)r.querySelector('button').focus();return}
  if(a!=='reset')resetArm=false;
  if(a==='flip')return flip();
- if(a==='jc'){const code=String($('jc')?.value||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(code.length>=3){try{location.hash='join-'+code}catch(e){}phoneStart(code)}return}
  if(a==='start')start();
  if(a==='ladd'){addLocal($('lbn')?.value);render();$('lbn')?.focus();return}
  if(a==='lineup'&&S.players.length>=2){S.phase='setup';log('Lobby closed. Place your bets.')}
@@ -451,12 +517,19 @@ document.addEventListener('click',e=>{
  if(a==='reset'){if(resetArm){const code=S.code||genCode();fresh();S.code=code;resetArm=false;hostRoom(true)}else resetArm=true}
  render();
 });
-document.addEventListener('input',e=>{const t=e.target;if(t.classList?.contains('nm')){const p=P(+t.dataset.id);if(p){p.name=clean(t.value)||'Player';$('board').innerHTML=boardHTML();pondUpdate();hostPresence()}}});
+document.addEventListener('submit',e=>{if(e.target.dataset?.f!=='jc')return;e.preventDefault();
+ const code=String($('jc')?.value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ if(code.length<3){$('jc').setCustomValidity('Type the 4-letter code from the host screen');$('jc').reportValidity();return}
+ if(code===S.code){$('jc').setCustomValidity('That’s this screen’s own code. Type the code shown on the host screen.');$('jc').reportValidity();return}
+ S.mp=false;hostRoom(false);try{location.hash='join-'+code}catch(x){}phoneStart(code)});
+document.addEventListener('input',e=>{if(e.target.id==='jc')e.target.setCustomValidity('');const t=e.target;if(t.classList?.contains('nm')){const p=P(+t.dataset.id);if(p){p.name=clean(t.value)||'Player';$('board').innerHTML=boardHTML();pondUpdate();hostPresence()}}});
 document.addEventListener('change',e=>{if(document.body.classList.contains('ph'))return;const t=e.target;
  if(t.dataset.bd){const p=P(+t.dataset.bd);if(p)p.bd=+t.value;render()}
  if(t.classList?.contains('nm'))render();
  if(t.id==='dl'){S.dl=t.checked;hostPresence()}});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='lbn'){addLocal(e.target.value);render();$('lbn')?.focus();return}if(e.key==='Escape'&&S?.queue[0]?.type==='give'&&!document.body.classList.contains('ph')){S.queue.shift();render()}});
+document.addEventListener('keydown',e=>{if(document.body.classList.contains('ph'))return;if(e.key==='Escape'&&!$('rulesbox').hidden){$('rulesbox').hidden=true;return}
+ if(e.key===' '&&S?.phase==='race'&&!S.queue.length&&$('rulesbox').hidden&&!/INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY/.test(document.activeElement?.tagName||'')){e.preventDefault();flip();return}
+ if(e.key==='Enter'&&e.target.id==='lbn'){addLocal(e.target.value);render();$('lbn')?.focus();return}if(e.key==='Escape'&&S?.queue[0]?.type==='give'&&!document.body.classList.contains('ph')){S.queue.shift();render()}});
 
 /* ================= PHONE ================= */
 const M={pid:'',name:'',c:-1,bd:null,bet:1,seq:0,joined:false,H:null,st:'connecting'};

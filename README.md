@@ -6,7 +6,7 @@ A party duck-race game for a TV or laptop. Players each get a coloured duck, bet
 
 1. **Lobby:** the game opens on a lobby with a QR code and a 4-letter game code. Players join from their phones or get added on the main screen. When everyone's in, close the lobby. (Or skip phones and play on one screen.)
 2. **Line up:** each player picks a duck colour (no repeats), a duck to bet on, and how many feathers to bet (1–5).
-3. **Race:** take turns pressing **Flip a card**.
+3. **Race:** take turns pressing **Flip a card** (or press space on the main screen).
    - The card's suit picks the duck (♠ ♥ ♦ ♣). With 5+ players a second deck is shuffled in, and the duck on the card shows whose it is.
    - Number card: 1 space. J, Q, K: 2 spaces.
    - Aces are events: A♠ Duck Swap, A♥ Splash Zone (everyone +1), A♦ Quack Off (last two ducks play rock-paper-scissors, loser +2), A♣ Migration (all back 1, leader +1).
@@ -27,4 +27,4 @@ It's a single file. Open `index.html` in any browser, or turn on GitHub Pages fo
 
 ## Phones
 
-Joining from phones (the QR code) uses Claude's live-room feature, so it only works when the game is opened as a Claude artifact. Players need to be signed in to Claude and invited to the page. Phones can join in the lobby or between races. Opened from GitHub or as a plain file, the game runs in one-screen mode (use "Skip phones" in the lobby).
+Joining from phones (the QR code) uses Claude's live-room feature, so it only works when the game is opened as a Claude artifact. Players need to be signed in to Claude and invited to the page. Phones can join in the lobby or between races. If the QR opens a lobby instead of the join screen, type the game code into the "Joining a friend's game" bar at the top. Opened from GitHub or as a plain file, the game runs in one-screen mode (use "Skip phones" in the lobby).
