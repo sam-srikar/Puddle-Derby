@@ -104,6 +104,9 @@ select{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--
 @media(max-width:480px){.qr{grid-template-columns:minmax(0,1fr)}}
 #qrbox{background:#fff;padding:8px;border-radius:10px;width:176px;height:176px}
 #qrbox img,#qrbox canvas{width:160px!important;height:160px!important}
+.qbig #qrbox{width:248px;height:248px}.qbig #qrbox img,.qbig #qrbox canvas{width:232px!important;height:232px!important}.qbig .code{font-size:44px}
+.lob{display:grid;gap:8px;margin:4px 0 12px}.lob div{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.lob svg{width:40px;flex:none}.lob span{flex:1}
+.lob .empty{color:var(--mut);border:0}
 .qr code{font-size:13px;overflow-wrap:anywhere}
 .qr .code{font:700 30px Fredoka,sans-serif;letter-spacing:.08em}
 </style>
@@ -225,8 +228,9 @@ let S,resetArm=false,room=null,roomName='',roomState='off';
 /* ================= HOST GAME ================= */
 function mkP(name,c){return{id:S.nid++,name,c,bd:null,bet:1,f:0,t:0,eggs:0,pos:0,stuck:0,pid:'',ack:0}}
 function freeCol(skip){const used=new Set(S.players.filter(p=>p!==skip).map(p=>p.c));for(let i=0;i<COL.length;i++)if(!used.has(i))return i;return -1}
-function fresh(){S={phase:'setup',race:1,nid:1,players:[],deck:[],card:null,cap:'',turn:0,log:['Add players, or let phones join, then start the race.'],queue:[],call:null,dl:true,result:null,mp:false,code:'',kicked:[]};
- for(let i=0;i<4;i++){const p=mkP('Player '+(i+1),i);p.bd=p.id;S.players.push(p)}return S}
+const genCode=()=>Array.from({length:4},()=>'abcdefghjkmnpqrstuvwxyz23456789'[rnd(31)]).join('');
+function fresh(){S={phase:'lobby',race:1,nid:1,players:[],deck:[],card:null,cap:'',turn:0,log:['Lobby open. Scan the QR code to join, or add players on this screen.'],queue:[],call:null,dl:true,result:null,mp:true,code:genCode(),kicked:[]};return S}
+function addLocal(name){if(S.players.length>=8)return;const q=mkP(clean(name)||'Player '+(S.players.length+1),freeCol());q.bd=q.id;S.players.push(q)}
 const P=id=>S.players.find(p=>p.id===id);
 const cur=()=>S.players[S.turn%S.players.length];
 const T=p=>p?tagH(p.name,p.c):'';
@@ -307,16 +311,22 @@ function cardHTML(c){
  const p=P(c.p),r=c.r===11?'J':c.r===12?'Q':c.r===13?'K':c.r,co=colOf(p?.c);
  return`<div class="pc" style="--c:${co.c};color:${c.s===1||c.s===2?'#d02c3a':'#111'}"><small>${r}${SU[c.s]}</small>${r}${SU[c.s]}<span class="mini">${duckSVG(co.c)}</span></div>`;
 }
-function qrHTML(){
+function qrHTML(big){
  if(!S.mp)return'';
  const url=BASE+'#join-'+S.code;
  const st={off:'Connecting…',on:'Ready for phones',none:'Phones can’t connect from this view. Play on this screen instead.'}[roomState]||'';
  const n=S.players.filter(p=>p.pid).length;
- return`<div class="qr"><div id="qrbox" aria-label="QR code to join"></div><div><h3>Scan to join</h3><p class="meta" style="margin:4px 0 8px">${esc(st)}${n?` · ${n} phone${n>1?'s':''} in`:''}</p>
+ return`<div class="qr${big?' qbig':''}"><div id="qrbox" data-sz="${big?232:160}" aria-label="QR code to join"></div><div><h3>Scan to join</h3><p class="meta" style="margin:4px 0 8px">${esc(st)}${n?` · ${n} phone${n>1?'s':''} in`:''}</p>
  <div class="code">${esc(S.code.toUpperCase())}</div><code>${esc(url)}</code>
  <p class="meta">Friends must be signed in to Claude and invited to this page. If the QR opens the game without a join screen, tap “Join a game with its code” and type the code. Phones join between races.</p></div></div>`;
 }
 function sideHTML(){
+ if(S.phase==='lobby'){const ok=S.players.length>=2;return`<h2>Lobby</h2>${qrHTML(true)}
+ <h3 style="margin:6px 0">In the pond (${S.players.length}/8)</h3>
+ <div class="lob">${S.players.length?S.players.map(p=>`<div>${duckSVG(colOf(p.c).c)}<span>${T(p)}${p.pid?'<span class="badge">phone</span>':''}</span><button data-a="rm" data-id="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`).join(''):'<div class="empty">Nobody yet. Ducks show up here as people join.</div>'}</div>
+ <div class="rowbtns"><input id="lbn" class="fld" style="max-width:220px" maxlength="16" placeholder="Name" aria-label="Add a player on this screen"><button data-a="ladd" ${S.players.length>=8?'disabled':''}>Add on this screen</button></div>
+ <button class="big" data-a="lineup" ${ok?'':'disabled'}>${ok?'Everyone’s in: place bets':'Need at least 2 players'}</button>
+ ${S.mp?`<p class="meta"><button data-a="solo" style="min-height:36px">Skip phones, play on one screen</button></p>`:''}`}
  if(S.phase==='setup'){const used=new Set(S.players.map(p=>p.c));return`<h2>Race ${S.race}: line up</h2>${S.mp?'':`<details class="joinc"><summary>On a phone? Join a game with its code</summary><div class="rowbtns" style="margin:8px 0 4px"><input id="jc" class="fld" style="max-width:160px" maxlength="8" placeholder="Code" autocomplete="off" aria-label="Game code"><button data-a="jc">Join</button></div></details>`}${qrHTML()}
  ${S.players.map((p,i)=>`<div class="prow"><input id="nm${p.id}" data-id="${p.id}" class="nm" value="${esc(p.name)}" maxlength="16" aria-label="Player ${i+1} name">
  <button data-a="rm" data-id="${p.id}" aria-label="Remove ${esc(p.name)}" ${S.players.length<3?'disabled':''}>Remove</button>
@@ -358,14 +368,14 @@ let qrDrawn='';
 function render(){
  if(S.turn>=S.players.length)S.turn=0;
  pondUpdate();
- $('sub').textContent=S.phase==='setup'?`Race ${S.race}: pick ducks and place bets.`:S.phase==='race'?`Race ${S.race} in progress`:`Race ${S.race} finished`;
+ $('sub').textContent=S.phase==='lobby'?'Lobby: waiting for ducks to join.':S.phase==='setup'?`Race ${S.race}: pick ducks and place bets.`:S.phase==='race'?`Race ${S.race} in progress`:`Race ${S.race} finished`;
  const fa=document.activeElement,fid=fa?.id;
  $('side').innerHTML=sideHTML();$('board').innerHTML=boardHTML();
  if(fid&&$(fid)&&fa.tagName==='INPUT'){$(fid).focus()}
  $('log').innerHTML=S.log.map(m=>`<li>${esc(m)}</li>`).join('');
  const m=$('modal'),had=!m.hidden;m.innerHTML=modalHTML();m.hidden=!S.queue.length;
  if(S.queue.length&&!had)m.querySelector('button')?.focus();
- const qb=$('qrbox');if(qb&&window.QRCode){qb.innerHTML='';try{new QRCode(qb,{text:BASE+'#join-'+S.code,width:160,height:160,correctLevel:QRCode.CorrectLevel.M})}catch(e){}}
+ const qb=$('qrbox');if(qb&&window.QRCode){qb.innerHTML='';const z=+qb.dataset.sz||160;try{new QRCode(qb,{text:BASE+'#join-'+S.code,width:z,height:z,correctLevel:QRCode.CorrectLevel.M})}catch(e){}}
  hostPresence();
 }
 
@@ -390,10 +400,11 @@ function hostPeer(pe){
  const pr=pe.presence||{};if(pr.role!=='phone'||pr.code!==S.code)return false;
  const pid=String(pr.pid||'').slice(0,24);if(!pid||S.kicked.includes(pid))return false;
  let p=S.players.find(x=>x.pid===pid),ch=false;
- if(!p){if(S.phase!=='setup'||S.players.length>=8||!pr.joined)return false;
+ const open=S.phase==='setup'||S.phase==='lobby';
+ if(!p){if(!open||S.players.length>=8||!pr.joined)return false;
   const want=+pr.c,used=new Set(S.players.map(x=>x.c));const c=(Number.isInteger(want)&&COL[want]&&!used.has(want))?want:freeCol();
   p=mkP(clean(pr.name)||'Duck',c);p.pid=pid;p.bd=p.id;S.players.push(p);log(`${p.name} joined from their phone.`);ch=true}
- if(S.phase==='setup'){
+ if(open){
   const nm=clean(pr.name);if(nm&&nm!==p.name){p.name=nm;ch=true}
   const want=+pr.c;if(Number.isInteger(want)&&COL[want]&&want!==p.c&&!S.players.some(x=>x!==p&&x.c===want)){p.c=want;ch=true}
   const bd=+pr.bd;if(P(bd)&&bd!==p.bd){p.bd=bd;ch=true}
@@ -419,14 +430,17 @@ document.addEventListener('click',e=>{
  if(a==='flip')return flip();
  if(a==='jc'){const code=String($('jc')?.value||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(code.length>=3){try{location.hash='join-'+code}catch(e){}phoneStart(code)}return}
  if(a==='start')start();
+ if(a==='ladd'){addLocal($('lbn')?.value);render();$('lbn')?.focus();return}
+ if(a==='lineup'&&S.players.length>=2){S.phase='setup';log('Lobby closed. Place your bets.')}
+ if(a==='solo'){S.mp=false;hostRoom(false);if(!S.players.length)for(let i=0;i<4;i++)addLocal('Player '+(i+1));S.phase='setup'}
  if(a==='next'){S.race++;S.phase='setup';S.result=null;S.card=null;S.cap='';S.players.forEach(q=>{q.pos=0;q.stuck=0});
   if(room){let d=false;room.peers().forEach(pe=>{if(!pe.isMe&&hostPeer(pe))d=true})}}
  if(a==='col'&&p){const c=+b.dataset.c;if(!S.players.some(q=>q!==p&&q.c===c))p.c=c}
  if(a==='bm'&&p)p.bet=Math.max(1,p.bet-1);
  if(a==='bp'&&p)p.bet=Math.min(5,p.bet+1);
  if(a==='addp'&&S.players.length<8){const q=mkP('Player '+(S.players.length+1),freeCol());q.bd=q.id;S.players.push(q)}
- if(a==='rm'&&p&&S.players.length>2){if(p.pid)S.kicked.push(p.pid);S.players=S.players.filter(q=>q!==p);S.players.forEach(q=>{if(q.bd===p.id)q.bd=q.id})}
- if(a==='mp'){S.mp=!S.mp;if(S.mp&&!S.code)S.code=Array.from({length:4},()=>'abcdefghjkmnpqrstuvwxyz23456789'[rnd(31)]).join('');hostRoom(S.mp)}
+ if(a==='rm'&&p&&(S.phase==='lobby'||S.players.length>2)){if(p.pid)S.kicked.push(p.pid);S.players=S.players.filter(q=>q!==p);S.players.forEach(q=>{if(q.bd===p.id)q.bd=q.id})}
+ if(a==='mp'){S.mp=!S.mp;if(S.mp&&!S.code)S.code=genCode();hostRoom(S.mp)}
  if(a==='call'&&p)S.call=S.call===p.id?null:p.id;
  if(a==='m'&&p)add(p,-1);
  if(a==='p'&&p)add(p,1);
@@ -434,7 +448,7 @@ document.addEventListener('click',e=>{
  if(a==='g'&&p)giveTo(p.id);
  if(a==='skip')S.queue.shift();
  if(a==='ql'&&p)quackLost(p.id);
- if(a==='reset'){if(resetArm){const keep={mp:S.mp,code:S.code};fresh();Object.assign(S,keep);resetArm=false}else resetArm=true}
+ if(a==='reset'){if(resetArm){const code=S.code||genCode();fresh();S.code=code;resetArm=false;hostRoom(true)}else resetArm=true}
  render();
 });
 document.addEventListener('input',e=>{const t=e.target;if(t.classList?.contains('nm')){const p=P(+t.dataset.id);if(p){p.name=clean(t.value)||'Player';$('board').innerHTML=boardHTML();pondUpdate();hostPresence()}}});
@@ -442,7 +456,7 @@ document.addEventListener('change',e=>{if(document.body.classList.contains('ph')
  if(t.dataset.bd){const p=P(+t.dataset.bd);if(p)p.bd=+t.value;render()}
  if(t.classList?.contains('nm'))render();
  if(t.id==='dl'){S.dl=t.checked;hostPresence()}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S?.queue[0]?.type==='give'&&!document.body.classList.contains('ph')){S.queue.shift();render()}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='lbn'){addLocal(e.target.value);render();$('lbn')?.focus();return}if(e.key==='Escape'&&S?.queue[0]?.type==='give'&&!document.body.classList.contains('ph')){S.queue.shift();render()}});
 
 /* ================= PHONE ================= */
 const M={pid:'',name:'',c:-1,bd:null,bet:1,seq:0,joined:false,H:null,st:'connecting'};
@@ -461,13 +475,17 @@ function renderPhone(){
  if(H.kicked?.includes(M.pid)){el.innerHTML=`<div class="panel"><h2>You're out of this game</h2><p>The host removed you. Ask them to start a new game night if that was a mistake.</p></div>`;return}
  const used=new Set((H.ps||[]).filter(p=>p.pid!==M.pid).map(p=>p.c));
  if(!me){
-  if(M.joined)return el.innerHTML=`<div class="panel"><h2>${H.ph==='setup'?'Joining…':'Race in progress'}</h2><p>${H.ph==='setup'?'Waiting for the host screen to add you.':'You\'ll be added when the next race lines up.'}</p></div>`;
+  const opn=H.ph==='setup'||H.ph==='lobby';
+  if(M.joined)return el.innerHTML=`<div class="panel"><h2>${opn?'Joining…':'Race in progress'}</h2><p>${opn?'Waiting for the host screen to add you.':'You\'ll be added when the next race lines up.'}</p></div>`;
   el.innerHTML=`<div class="panel"><h2>Join the derby</h2>
    <label class="meta" for="pnm">Your name</label><input id="pnm" class="fld" maxlength="16" value="${esc(M.name)}" autocomplete="nickname">
    <p class="meta">Pick your duck</p><div class="pick">${COL.map((x,ci)=>`<button class="dot ${M.c===ci?'on':''}" style="--c:${x.c};--k:${x.k}" data-p="col" data-c="${ci}" aria-label="${x.n}" aria-pressed="${M.c===ci}" ${used.has(ci)?'disabled':''}></button>`).join('')}</div>
    <button class="big" data-p="join">Join</button></div>`;return}
  const mine=colOf(me.c),turn=HP(H.turn),myTurn=H.ph==='race'&&H.turn===me.id;
  let main='';
+ if(H.ph==='lobby')main=`<div class="panel"><h2>You're in the lobby</h2><p>${H.ps.length} duck${H.ps.length>1?'s':''} in the pond so far: ${H.ps.map(p=>Th(p)).join(' ')}</p>
+  <p class="meta">Change duck colour</p><div class="pick">${COL.map((x,ci)=>`<button class="dot ${me.c===ci?'on':''}" style="--c:${x.c};--k:${x.k}" data-p="col" data-c="${ci}" aria-label="${x.n}" ${used.has(ci)?'disabled':''}></button>`).join('')}</div>
+  <p class="meta">Bets open when the host closes the lobby.</p></div>`;
  if(H.ph==='setup')main=`<div class="panel"><h2>Place your bet</h2>
   <p class="meta">Which duck wins?</p><select id="pbd" class="fld">${H.ps.map(p=>`<option value="${p.id}" ${me.bd===p.id?'selected':''}>${esc(p.n)}</option>`).join('')}</select>
   <div class="step" style="margin-top:12px"><button data-p="bm" aria-label="Fewer feathers">−</button><b>${me.bet}</b><button data-p="bp" aria-label="More feathers">+</button> feathers</div>
