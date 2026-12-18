@@ -251,9 +251,62 @@ body.hasover .pondcol{min-height:min(860px,calc(100vh - 150px))}
 </div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script>
 {
 const BASE='https://claude.ai/artifact/TA9ex4VhKcZHegXbQQcUbZ';
+const PUBLIC_URL='https://sam-srikar.github.io/Puddle-Derby/';
+const inClaude=()=>!!window.claude?.use;
+// Where the QR code sends phones: the Claude artifact inside Claude, otherwise this page (or the GitHub Pages copy when opened as a file).
+const joinBase=()=>inClaude()?BASE:/^https?:$/.test(location.protocol)?location.href.split('#')[0]:PUBLIC_URL;
+
+/* ---- rooms: Claude's live room inside Claude, PeerJS (WebRTC) everywhere else ----
+   Both give the same shape: presence(obj), onPeers(cb,onEnd), peers(), leave(); peers are {isMe,presence}. */
+const PFX='puddle-derby-';
+async function openRoom(name,role){
+ if(inClaude()){const base=await window.claude.use('room');if(!base)throw 0;return base.join(name)}
+ if(!window.Peer)throw 0;
+ return role==='host'?peerHost(name):peerPhone(name);
+}
+function newPeer(id){return new Promise((res,rej)=>{const pr=id?new Peer(id,{debug:0}):new Peer({debug:0});
+ const ok=()=>{pr.off('error',fail);res(pr)},fail=e=>{pr.off('open',ok);pr.destroy();rej(e)};pr.once('open',ok);pr.once('error',fail)})}
+async function peerHost(name){
+ const peer=await newPeer(PFX+name);
+ let mine={},closed=false,onCh=null;const conns=new Map();
+ const list=()=>[{isMe:true,presence:mine},...[...conns.values()].filter(Boolean).map(p=>({isMe:false,presence:p}))];
+ const emit=()=>{if(onCh)onCh({peers:list()})};
+ peer.on('connection',c=>{conns.set(c,null);
+  c.on('open',()=>{try{c.send(mine)}catch(e){}});
+  c.on('data',d=>{if(d&&typeof d==='object'&&!Array.isArray(d)){conns.set(c,d);emit()}});
+  c.on('close',()=>{conns.delete(c);emit()});c.on('error',()=>{})});
+ peer.on('disconnected',()=>{if(!closed)setTimeout(()=>{if(!closed&&!peer.destroyed&&peer.disconnected)peer.reconnect()},2000)});
+ peer.on('error',()=>{});
+ return{presence(p){mine=p;conns.forEach((_,c)=>{if(c.open)try{c.send(p)}catch(e){}});return Promise.resolve()},
+  onPeers(cb){onCh=cb},peers:list,
+  leave(){closed=true;peer.destroy();return Promise.resolve()}};
+}
+async function peerPhone(name){
+ const peer=await newPeer();
+ let mine=null,host=null,conn=null,closed=false,onCh=null,timer=0;
+ const list=()=>[...(host?[{isMe:false,presence:host}]:[]),{isMe:true,presence:mine||{}}];
+ const emit=()=>{if(onCh)onCh({peers:list()})};
+ const retry=()=>{clearTimeout(timer);if(!closed)timer=setTimeout(dial,2500)};
+ function dial(){
+  if(closed||peer.destroyed)return;
+  if(peer.disconnected){peer.reconnect();return retry()}
+  const c=peer.connect(PFX+name,{reliable:true,serialization:'json'});conn=c;
+  const wd=setTimeout(()=>{if(conn===c&&!c.open){conn=null;try{c.close()}catch(e){}retry()}},10000);
+  c.on('open',()=>{clearTimeout(wd);if(mine)c.send(mine)});
+  c.on('data',d=>{if(d&&typeof d==='object'&&!Array.isArray(d)){host=d;emit()}});
+  c.on('close',()=>{clearTimeout(wd);if(conn!==c)return;conn=null;host=null;emit();retry()});
+  c.on('error',()=>{});
+ }
+ peer.on('error',e=>{if(e?.type==='peer-unavailable'){conn=null;retry()}});
+ dial();
+ return{presence(p){mine=p;if(conn?.open)try{conn.send(p)}catch(e){}return Promise.resolve()},
+  onPeers(cb){onCh=cb;emit()},peers:list,
+  leave(){closed=true;clearTimeout(timer);peer.destroy();return Promise.resolve()}};
+}
 const COL=[{n:'Blue',c:'#2f7de1',k:'#fff'},{n:'Red',c:'#e5484d',k:'#fff'},{n:'Yellow',c:'#f5c518',k:'#3a2a00'},{n:'Green',c:'#24a865',k:'#fff'},{n:'Purple',c:'#8b5cf6',k:'#fff'},{n:'Orange',c:'#f2711c',k:'#fff'},{n:'Pink',c:'#e64ca5',k:'#fff'},{n:'White',c:'#f4f4ee',k:'#222'}];
 const FIN=15,HZ={4:'mud',8:'whirl',11:'crumbs',13:'fox'},HZN={mud:'Mud',whirl:'Whirlpool',crumbs:'Breadcrumbs',fox:'Fox'};
 const EVN=['Duck Swap','Splash Zone','Quack Off','Migration'],SU=['♠','♥','♦','♣'];
@@ -371,12 +424,12 @@ function cardHTML(c){
 }
 function qrHTML(big){
  if(!S.mp)return'';
- const url=BASE+'#join-'+S.code;
- const st={off:'Connecting…',on:'Ready for phones',none:'Phones can’t connect from this view. Play on this screen instead.'}[roomState]||'';
+ const url=joinBase()+'#join-'+S.code;
+ const st={off:'Connecting…',on:'Ready for phones',none:inClaude()?'Phones can’t connect from this view. Play on this screen instead.':'Couldn’t reach the phone relay. Check the internet connection, or play on this screen.'}[roomState]||'';
  const n=S.players.filter(p=>p.pid).length;
  return`<div class="qr${big?' qbig':''}"><div id="qrbox" data-sz="${big?232:160}" aria-label="QR code to join"></div><div><h3>Scan to join</h3><p class="meta" style="margin:4px 0 8px">${esc(st)}${n?`, ${n} phone${n>1?'s':''} in`:''}</p>
  <div class="code">${esc(S.code.toUpperCase())}</div><code>${esc(url)}</code>
- <p class="meta">Friends need to be signed in to Claude and invited to this page. If the QR opens this lobby instead of a join screen, type the code into “Joining a friend’s game” at the top.</p></div></div>`;
+ <p class="meta">${inClaude()?'Friends need to be signed in to Claude and invited to this page.':'Phones just need an internet connection, no sign-in.'} If the QR opens this lobby instead of a join screen, type the code into “Joining a friend’s game” at the top.</p></div></div>`;
 }
 const joinBar=()=>`<form class="jbar" data-f="jc"><label for="jc">Joining a friend’s game from your phone?</label><div><input id="jc" class="fld" maxlength="8" placeholder="Game code" autocomplete="off" autocapitalize="characters"><button>Join game</button></div></form>`;
 function overHTML(){
@@ -441,7 +494,7 @@ function render(){
  $('log').innerHTML=S.log.map(m=>`<li>${esc(m)}</li>`).join('');
  const m=$('modal'),had=!m.hidden;m.innerHTML=modalHTML();m.hidden=!S.queue.length;
  if(S.queue.length&&!had)m.querySelector('button')?.focus();
- const qb=$('qrbox');if(qb&&window.QRCode){qb.innerHTML='';const z=+qb.dataset.sz||160;try{new QRCode(qb,{text:BASE+'#join-'+S.code,width:z,height:z,correctLevel:QRCode.CorrectLevel.M})}catch(e){}}
+ const qb=$('qrbox');if(qb&&window.QRCode){qb.innerHTML='';const z=+qb.dataset.sz||160;try{new QRCode(qb,{text:joinBase()+'#join-'+S.code,width:z,height:z,correctLevel:QRCode.CorrectLevel.M})}catch(e){}}
  hostPresence();
 }
 
@@ -457,7 +510,10 @@ async function hostRoom(on){
  if(room){try{await room.leave()}catch(e){}room=null}
  if(!on){roomState='off';return}
  roomState='off';render();
- try{const base=await window.claude?.use?.('room');if(!base)throw 0;room=await base.join('derby-'+S.code);roomState='on';
+ try{
+  // A just-closed host can hold its PeerJS id for a moment (reset, reload): retry, then fall back to a new code.
+  for(let i=0;;i++){try{room=await openRoom('derby-'+S.code,'host');break}catch(e){if(e?.type!=='unavailable-id')throw e;if(i<2){await new Promise(r=>setTimeout(r,1500));continue}if(i<3){S.code=genCode();continue}throw e}}
+  roomState='on';
   room.onPeers(ch=>{let dirty=false;ch.peers.forEach(pe=>{if(!pe.isMe&&hostPeer(pe))dirty=true});if(dirty)render()},()=>{roomState='none';room=null;render()});
  }catch(e){roomState='none';room=null}
  render();
@@ -543,7 +599,7 @@ const Th=p=>p?tagH(p.n,p.c):'';
 function renderPhone(){
  const el=$('phone'),H=M.H,me=meH(),busy=me&&M.seq>me.ack;
  $('sub').textContent='Playing on your phone';
- if(M.st==='none'){el.innerHTML=`<div class="panel"><h2>Can't connect</h2><p>Joining from a phone needs you to be signed in to Claude and invited to this page by the host. No worries: you can still play on the host's screen.</p></div>`;return}
+ if(M.st==='none'){el.innerHTML=`<div class="panel"><h2>Can't connect</h2><p>${inClaude()?'Joining from a phone needs you to be signed in to Claude and invited to this page by the host.':'Couldn\'t reach the game relay. Check your internet connection and reload.'} No worries: you can still play on the host's screen.</p></div>`;return}
  if(!H){el.innerHTML=`<div class="panel"><h2>Looking for the game…</h2><p class="meta">Game code ${esc(M.code.toUpperCase())}. Keep this open; it connects when the host screen is ready.</p></div>`;return}
  if(H.kicked?.includes(M.pid)){el.innerHTML=`<div class="panel"><h2>You're out of this game</h2><p>The host removed you. Ask them to start a new game night if that was a mistake.</p></div>`;return}
  const used=new Set((H.ps||[]).filter(p=>p.pid!==M.pid).map(p=>p.c));
@@ -583,7 +639,7 @@ async function phoneStart(code){
  M.pid=ls('pd_pid')||Math.random().toString(36).slice(2,12);ls('pd_pid',M.pid);M.name=ls('pd_name')||'';
  renderPhone();
  const t=setTimeout(()=>{if(!proom){M.st='none';renderPhone()}},15000);
- try{const base=await window.claude?.use?.('room');if(!base)throw 0;proom=await base.join('derby-'+code);clearTimeout(t);M.st='on';
+ try{proom=await openRoom('derby-'+code,'phone');clearTimeout(t);M.st='on';
   proom.onPeers(ch=>{const h=ch.peers.find(p=>!p.isMe&&p.presence?.role==='host'&&p.presence?.code===code);M.H=h?h.presence:null;
    const me=meH();if(me){M.c=me.c;M.bd=me.bd;M.bet=me.bet;if(M.seq<me.ack)M.seq=me.ack}
    if(!document.activeElement||document.activeElement.id!=='pnm')renderPhone()},()=>{M.st='none';renderPhone()});

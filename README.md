@@ -23,8 +23,10 @@ A party duck-race game for a TV or laptop. Players each get a coloured duck, bet
 
 ## Running it
 
-It's a single file. Open `index.html` in any browser, or turn on GitHub Pages for this repo (Settings → Pages → deploy from the main branch).
+It's a single file. Play it at **https://sam-srikar.github.io/Puddle-Derby/** (GitHub Pages, deployed from the main branch), or open `index.html` in any browser.
 
 ## Phones
 
-Joining from phones (the QR code) uses Claude's live-room feature, so it only works when the game is opened as a Claude artifact. Players need to be signed in to Claude and invited to the page. Phones can join in the lobby or between races. If the QR opens a lobby instead of the join screen, type the game code into the "Joining a friend's game" bar at the top. Opened from GitHub or as a plain file, the game runs in one-screen mode (use "Skip phones" in the lobby).
+Open the game on the TV or laptop and players scan the QR code (or type the 4-letter code into "Joining a friend's game" at the top). No accounts or invites needed, just an internet connection. Phones can join in the lobby or between races.
+
+On GitHub Pages, phones connect peer-to-peer to the host screen over WebRTC using [PeerJS](https://peerjs.com/) and its free public relay. When the game is opened as a Claude artifact, it uses Claude's live-room feature instead (players need to be signed in to Claude and invited). If the relay can't be reached, use "Skip phones" in the lobby to play on one screen.
