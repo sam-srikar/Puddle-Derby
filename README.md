@@ -22,6 +22,10 @@ A party duck-race game for a TV or laptop. Players each get a coloured duck, bet
 
 **Clean version:** feathers are just points. Most feathers at the end does a duck walk across the room.
 
+## Sound
+
+The TV plays the sound effects: card flips, paddling, each hazard, the Ace events, feathers changing hands, the Golden Egg, and a fanfare for the winner. Every duck colour has its own quack. Phones stay mostly quiet: they quack and buzz when it's your turn, chime when you have to hand out feathers, and ring for a Quack Off. Use the **Sound on / off** button at the top to mute (remembered per device). Everything is generated in the browser, so there are no audio files. On iPhone, the ring/silent switch mutes it.
+
 ## Tuning the pace
 
 All the numbers (spaces per card, hazards, Rapids) live in one `CFG` object at the top of the rules block in `index.html`. After changing them, run the simulator to see how long races take and how many feathers people collect:

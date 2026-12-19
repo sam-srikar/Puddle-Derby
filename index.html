@@ -37,7 +37,7 @@ button.chip{background:var(--board)}
 </style>
 <header class="top"><div class="topin">
   <div class="sign"><svg viewBox="0 0 44 32" aria-hidden="true"><ellipse cx="18" cy="21" rx="15" ry="9" fill="#ffcc1a"/><path d="M4 17q-3-5 2-6l4 6z" fill="#ffcc1a"/><circle cx="29" cy="11" r="7.5" fill="#ffcc1a"/><path d="M35.5 9.5l7 2.2-7 3.2z" fill="#f28c28"/><circle cx="31.5" cy="9" r="1.5" fill="#111"/></svg><h1>Puddle Derby</h1></div>
-  <div class="chips"><span class="chip" id="sub">Pick a duck and flip.</span><button class="chip host" data-a="rules" aria-haspopup="dialog">House rules</button></div>
+  <div class="chips"><span class="chip" id="sub">Pick a duck and flip.</span><button class="chip" id="sndb" aria-pressed="true">Sound on</button><button class="chip host" data-a="rules" aria-haspopup="dialog">House rules</button></div>
 </div></header>
 
 <style>
@@ -267,8 +267,10 @@ const joinBase=()=>inClaude()?BASE:/^https?:$/.test(location.protocol)?location.
 
 /* ---- rooms: Claude's live room inside Claude, a public MQTT broker everywhere else ----
    Both give the same shape: presence(obj), onPeers(cb), peers(), leave(); peers are {isMe,presence}.
-   On MQTT each device keeps its presence as a retained message on its own topic; a last-will clears it
-   if the device drops off. Plain secure WebSockets, so it works on any network (no peer-to-peer). */
+   On MQTT each device publishes its presence on its own topic (retained, where the broker supports it).
+   Devices don't rely on retained delivery: whoever sees a newcomer re-sends their own state, everyone
+   repeats it every few seconds, and a device silent for 15 s (or whose last-will fires) is dropped.
+   Plain secure WebSockets, so it works on any network (no peer-to-peer). */
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
 const TOP='puddlederby/v1/';
 async function openRoom(name,role){
@@ -286,17 +288,22 @@ const parse=b=>{try{if(!b||!b.length||b.length>32000)return null;const o=JSON.pa
 async function mqRoom(base,role){
  const me=role==='host'?base+'/host':base+'/p/'+Math.random().toString(36).slice(2,12);
  const c=await mqConnect({topic:me,payload:'',retain:true,qos:1});
- let mine=null,onCh=null,closed=false,timer=0;const others=new Map();
+ let mine=null,onCh=null,closed=false,timer=0;const others=new Map(),seen=new Map(),raw=new Map();
  const list=()=>[{isMe:true,presence:mine||{}},...[...others.values()].map(p=>({isMe:false,presence:p}))];
  const emit=()=>{if(onCh)onCh({peers:list()})};
  const pub=()=>{timer=0;if(!closed&&mine&&c.connected)c.publish(me,JSON.stringify(mine),{retain:true,qos:1})};
- c.on('message',(t,b)=>{if(t===me)return;const p=parse(b);if(p)others.set(t,p);else others.delete(t);emit()});
+ const soon=()=>{if(!timer)timer=setTimeout(pub,40)};
+ c.on('message',(t,b)=>{if(t===me)return;const p=parse(b);
+  const str=String(b);if(p)seen.set(t,Date.now());if(raw.get(t)===str)return;   // heartbeat with nothing new
+  if(p){if(!others.has(t))soon();others.set(t,p);raw.set(t,str)}else{others.delete(t);seen.delete(t);raw.delete(t)}emit()});
+ const beat=setInterval(()=>{if(closed)return;pub();const old=Date.now()-15000;let gone=false;
+  seen.forEach((ts,t)=>{if(ts<old){seen.delete(t);others.delete(t);raw.delete(t);gone=true}});if(gone)emit()},4000);
  c.on('connect',pub); // after a reconnect the last-will has wiped our retained presence: put it back
  c.on('error',()=>{});
  c.subscribe(role==='host'?base+'/p/+':base+'/host',{qos:1});
- return{presence(p){mine=p;if(!timer)timer=setTimeout(pub,40);return Promise.resolve()},
+ return{presence(p){mine=p;soon();return Promise.resolve()},
   onPeers(cb){onCh=cb;emit()},peers:list,
-  leave(){closed=true;clearTimeout(timer);return new Promise(r=>{try{c.publish(me,'',{retain:true,qos:1},()=>c.end(false,{},r))}catch(e){r()}setTimeout(r,1500)})}};
+  leave(){closed=true;clearTimeout(timer);clearInterval(beat);return new Promise(r=>{try{c.publish(me,'',{retain:true,qos:1},()=>c.end(false,{},r))}catch(e){r()}setTimeout(r,1500)})}};
 }
 const COL=[{n:'Blue',c:'#2f7de1',k:'#fff'},{n:'Red',c:'#e5484d',k:'#fff'},{n:'Yellow',c:'#f5c518',k:'#3a2a00'},{n:'Green',c:'#24a865',k:'#fff'},{n:'Purple',c:'#8b5cf6',k:'#fff'},{n:'Orange',c:'#f2711c',k:'#fff'},{n:'Pink',c:'#e64ca5',k:'#fff'},{n:'White',c:'#f4f4ee',k:'#222'}];
 /* RULES:BEGIN — the game rules as pure functions: no DOM, no network, randomness only from the rng
@@ -321,6 +328,7 @@ const rint=(rng,n)=>Math.floor(rng()*n);
 const P=(S,id)=>S.players.find(p=>p.id===id);
 const cur=S=>S.players[S.turn%S.players.length];
 const steps=r=>CFG.move[r]??1;
+const cue=(S,...a)=>{(S.fx||(S.fx=[])).push(a)}; // sound cues for the page: [name, duckId, extra]
 const rapidsAt=S=>CFG.rapids.rounds*S.players.length*CFG.rapids.flipsPerPlayer;
 function add(p,n){p.f=Math.max(0,p.f+n);p.t=Math.max(0,p.t+n)}
 function log(S,m){S.log.unshift(m);S.log.length=Math.min(S.log.length,60)}
@@ -331,19 +339,21 @@ function newDeck(S,rng){const a=[];S.players.forEach((p,i)=>{for(let r=2;r<=13;r
 function land(S,p,rng){
  const h=HZ[p.pos];if(!h)return;
  p.hit=p.hit||{};if(p.hit[h])return;p.hit[h]=1;   // each hazard bites a duck at most once per race
- if(h==='mud'){p.stuck=1;add(p,CFG.mud.take);log(S,`${p.name} sank into the mud and skips the next move. +${CFG.mud.take}.`)}
- if(h==='whirl'){p.pos=Math.max(0,p.pos-CFG.whirl.back);log(S,`${p.name} spun back to ${p.pos} in the whirlpool and hands out ${CFG.whirl.handOut}.`);give(S,p,CFG.whirl.handOut,'Whirlpool')}
- if(h==='crumbs'){p.pos=Math.min(CFG.fin,p.pos+CFG.crumbs.ahead);S.players.forEach(q=>{if(q!==p)add(q,CFG.crumbs.others)});log(S,`${p.name} found breadcrumbs and paddled to ${p.pos}. Everyone else +${CFG.crumbs.others}.`)}
- if(h==='fox'){const r=1+rint(rng,6);if(r%2){p.pos=Math.max(0,p.pos-CFG.fox.back);add(p,CFG.fox.take);log(S,`The fox rolled a ${r} and chased ${p.name} back to ${p.pos}. +${CFG.fox.take}.`)}else log(S,`The fox rolled a ${r}. ${p.name} slipped past.`)}
+ if(h==='mud'){cue(S,'mud',p.id);p.stuck=1;add(p,CFG.mud.take);log(S,`${p.name} sank into the mud and skips the next move. +${CFG.mud.take}.`)}
+ if(h==='whirl'){cue(S,'whirl',p.id);p.pos=Math.max(0,p.pos-CFG.whirl.back);log(S,`${p.name} spun back to ${p.pos} in the whirlpool and hands out ${CFG.whirl.handOut}.`);give(S,p,CFG.whirl.handOut,'Whirlpool')}
+ if(h==='crumbs'){cue(S,'crumbs',p.id);p.pos=Math.min(CFG.fin,p.pos+CFG.crumbs.ahead);S.players.forEach(q=>{if(q!==p)add(q,CFG.crumbs.others)});log(S,`${p.name} found breadcrumbs and paddled to ${p.pos}. Everyone else +${CFG.crumbs.others}.`)}
+ if(h==='fox'){const r=1+rint(rng,6);cue(S,'fox',p.id);cue(S,r%2?'foxOdd':'foxEven',p.id);if(r%2){p.pos=Math.max(0,p.pos-CFG.fox.back);add(p,CFG.fox.take);log(S,`The fox rolled a ${r} and chased ${p.name} back to ${p.pos}. +${CFG.fox.take}.`)}else log(S,`The fox rolled a ${r}. ${p.name} slipped past.`)}
 }
 function move(S,p,n,rng,royal){
- if(p.stuck){p.stuck=0;S.cap=`${p.name} breaks free of the mud`;log(S,`${p.name} wriggled out of the mud instead of moving.`);return}
+ if(p.stuck){cue(S,'unstuck',p.id);p.stuck=0;S.cap=`${p.name} breaks free of the mud`;log(S,`${p.name} wriggled out of the mud instead of moving.`);return}
  const k=S.rapids?n*CFG.rapids.speed:n;p.pos=Math.min(CFG.fin,p.pos+k);S.moved={k,rapids:!!S.rapids};
  S.cap=`${royal?'Royal paddle! ':''}${p.name} paddles ${k} space${k>1?'s':''}${S.rapids?' in the rapids':''}`;
- log(S,`${p.name} moved ${k} to space ${p.pos}.`);land(S,p,rng);
+ log(S,`${p.name} moved ${k} to space ${p.pos}.`);cue(S,'move',p.id,k);if(royal)cue(S,'royal',p.id);
+ if(!S.close&&p.pos>=CFG.fin-3&&p.pos<CFG.fin){S.close=true;cue(S,'close')}
+ land(S,p,rng);
 }
 function event(S,e,rng){
- S.cap=EVN[e];const ps=S.players;
+ S.cap=EVN[e];const ps=S.players;cue(S,['swap','splash','quackoff','migration'][e]);
  if(e===0){const a=ps[rint(rng,ps.length)];let b=a;while(b===a)b=ps[rint(rng,ps.length)];[a.pos,b.pos]=[b.pos,a.pos];[a.stuck,b.stuck]=[b.stuck,a.stuck];log(S,`Duck Swap: ${a.name} and ${b.name} traded places.`)}
  if(e===1){ps.forEach(p=>add(p,1));log(S,'Splash Zone: everyone +1.')}
  if(e===2){const o=ps.map(p=>[rng(),p]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]).sort((x,y)=>x.pos-y.pos);S.queue.push({type:'quack',a:o[0].id,b:o[1].id});log(S,`Quack Off: ${o[0].name} vs ${o[1].name}.`)}
@@ -355,38 +365,118 @@ function event(S,e,rng){
 function flip(S,rng){
  if(S.phase!=='race'||S.queue.length)return false;
  if(!S.deck.length){S.deck=newDeck(S,rng);log(S,'Deck reshuffled.')}
- const c=S.deck.pop(),fl=cur(S);S.card=c;S.moved=null;S.flips=(S.flips||0)+1;
- if(c.egg){fl.eggs++;S.cap='Golden Egg';log(S,`${fl.name} found the Golden Egg. Use it to cancel a feather.`)}
+ const c=S.deck.pop(),fl=cur(S);S.card=c;S.moved=null;cue(S,'flip');S.flips=(S.flips||0)+1;
+ if(c.egg){cue(S,'egg',fl.id);fl.eggs++;S.cap='Golden Egg';log(S,`${fl.name} found the Golden Egg. Use it to cancel a feather.`)}
  else if(c.ev!=null)event(S,c.ev,rng);
  else{const d=P(S,c.p);if(d)move(S,d,steps(c.r),rng,c.r===CFG.royal);else{S.cap='Empty lane';log(S,'That duck has left the pond. Nothing moves.')}}
- if(S.dl&&S.call!=null&&c.p!=null){const cp=P(S,S.call);if(c.p===S.call){log(S,`${fl.name} called ${cp?.name} correctly and hands out 1.`);give(S,fl,1,'Duckling call')}else{add(fl,1);log(S,`${fl.name} called ${cp?.name} and missed. +1.`)}}
+ if(S.dl&&S.call!=null&&c.p!=null){const cp=P(S,S.call);if(c.p===S.call){cue(S,'callRight',fl.id);log(S,`${fl.name} called ${cp?.name} correctly and hands out 1.`);give(S,fl,1,'Duckling call')}else{cue(S,'callWrong',fl.id);add(fl,1);log(S,`${fl.name} called ${cp?.name} and missed. +1.`)}}
  S.call=null;S.turn=(S.turn+1)%S.players.length;
  const w=S.players.find(p=>p.pos>=CFG.fin);
  if(w)finish(S,w);
- else if(!S.rapids&&S.flips>=rapidsAt(S)){S.rapids=true;log(S,`Rapids! The current picks up: every move counts double until a duck reaches the Nest.`)}
+ else if(!S.rapids&&S.flips>=rapidsAt(S)){S.rapids=true;cue(S,'rapids');log(S,`Rapids! The current picks up: every move counts double until a duck reaches the Nest.`)}
  return true;
 }
 function finish(S,w){
- S.phase='results';const n=S.players.length,lines=[];
+ S.phase='results';const n=S.players.length,lines=[];cue(S,'win',w.id);
  lines.push(`${w.name} hands out ${n} feathers.`);
  const others=S.players.filter(p=>p!==w),mn=Math.min(...others.map(p=>p.pos));
- others.filter(p=>p.pos===mn).forEach(p=>{add(p,CFG.lastPlace);lines.push(`${p.name} came last: +${CFG.lastPlace}.`)});
+ others.filter(p=>p.pos===mn).forEach((p,i)=>{if(!i)cue(S,'last',p.id);add(p,CFG.lastPlace);lines.push(`${p.name} came last: +${CFG.lastPlace}.`)});
  S.players.forEach(p=>{if(p.bd===w.id)lines.push(`${p.name} backed ${w.name}: safe.`);else{add(p,p.bet);lines.push(`${p.name} bet ${p.bet} on ${P(S,p.bd)?.name||'nobody'}: +${p.bet}.`)}});
  give(S,w,n,'Winner');S.result={id:w.id,lines};log(S,`${w.name} reached the Nest and won race ${S.race}.`);
 }
 function start(S,rng){
  if(S.players.length<2)return false;
  S.players.forEach(p=>{p.f=0;p.pos=0;p.stuck=0;p.hit={};if(!P(S,p.bd))p.bd=p.id});
- Object.assign(S,{phase:'race',deck:newDeck(S,rng),card:null,cap:'',turn:0,queue:[],call:null,result:null,flips:0,rapids:false});
+ Object.assign(S,{phase:'race',deck:newDeck(S,rng),card:null,cap:'',turn:0,queue:[],call:null,result:null,flips:0,rapids:false,close:false});cue(S,'start');
  log(S,`Race ${S.race} is off. ${cur(S).name} flips first.`);return true;
 }
-function giveTo(S,toId){const q=S.queue[0],to=P(S,toId),fr=P(S,q?.from);if(!q||q.type!=='give'||!to||to===fr)return;add(to,1);q.left--;log(S,`${fr?.name} gave ${to.name} a feather.`);if(q.left<=0)S.queue.shift()}
-function quackLost(S,id){const q=S.queue[0],p=P(S,id);if(!q||q.type!=='quack'||(id!==q.a&&id!==q.b))return;S.queue.shift();add(p,2);log(S,`${p.name} lost the Quack Off. +2.`)}
-function useEgg(S,p){if(p&&p.eggs){p.eggs--;add(p,-1);log(S,`${p.name} cracked a Golden Egg: −1.`)}}
-return{CFG,HZ,EVN,P,cur,steps,rapidsAt,add,log,give,newDeck,land,move,event,flip,finish,start,giveTo,quackLost,useEgg};
+function giveTo(S,toId){const q=S.queue[0],to=P(S,toId),fr=P(S,q?.from);if(!q||q.type!=='give'||!to||to===fr)return;cue(S,'feather',to.id);add(to,1);q.left--;log(S,`${fr?.name} gave ${to.name} a feather.`);if(q.left<=0)S.queue.shift()}
+function quackLost(S,id){const q=S.queue[0],p=P(S,id);if(!q||q.type!=='quack'||(id!==q.a&&id!==q.b))return;S.queue.shift();cue(S,'honk',p.id);add(p,2);log(S,`${p.name} lost the Quack Off. +2.`)}
+function useEgg(S,p){if(p&&p.eggs){cue(S,'crack',p.id);p.eggs--;add(p,-1);log(S,`${p.name} cracked a Golden Egg: −1.`)}}
+return{CFG,HZ,EVN,cue,P,cur,steps,rapidsAt,add,log,give,newDeck,land,move,event,flip,finish,start,giveTo,quackLost,useEgg};
 })();
 /* RULES:END */
 const FIN=Rules.CFG.fin,HZ=Rules.HZ,EVN=Rules.EVN,HZN={mud:'Mud',whirl:'Whirlpool',crumbs:'Breadcrumbs',fox:'Fox'},SU=['♠','♥','♦','♣'];
+
+/* ================= SOUND =================
+   Every sound is synthesized with Web Audio: no files to load. The rules push cues onto S.fx
+   (e.g. ['move',duckId,3]); render() hands them to SFX.cues(), which plays them one after another. */
+const SFX=(()=>{
+ let ctx=null,out=null,nb=null,on=true;
+ try{on=localStorage.getItem('pd_snd')!=='0'}catch(e){}
+ function ac(){
+  if(!ctx){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;ctx=new A();
+   const comp=ctx.createDynamicsCompressor();out=ctx.createGain();out.gain.value=.6;out.connect(comp);comp.connect(ctx.destination)}
+  if(ctx.state==='suspended')ctx.resume().catch(()=>{});return ctx}
+ const unlock=()=>{if(on)ac()};['pointerdown','keydown','touchend'].forEach(e=>addEventListener(e,unlock,{passive:true}));
+ const ex=(p,v,t)=>p.exponentialRampToValueAtTime(Math.max(v,1e-4),t);
+ function env(g,t,a,v,d){g.gain.setValueAtTime(1e-4,t);ex(g.gain,v,t+a);ex(g.gain,1e-4,t+d)}
+ function tone(t,{type='sine',f=440,f2=0,d=.15,v=.3,a=.005,lp=0,vib=0}){
+  const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(f2)ex(o.frequency,f2,t+d);
+  let n=o;if(lp){const b=ctx.createBiquadFilter();b.frequency.value=lp;o.connect(b);n=b}
+  if(vib){const l=ctx.createOscillator(),lg=ctx.createGain();l.frequency.value=vib;lg.gain.value=f*.05;l.connect(lg);lg.connect(o.frequency);l.start(t);l.stop(t+d+.05)}
+  n.connect(g);g.connect(out);env(g,t,a,v,d);o.start(t);o.stop(t+d+.05)}
+ function hiss(t,{d=.1,v=.2,type='bandpass',f=1500,f2=0,q=1,a=.005}){
+  if(!nb){nb=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const x=nb.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1}
+  const s=ctx.createBufferSource(),b=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=nb;s.loop=true;
+  b.type=type;b.frequency.setValueAtTime(f,t);if(f2)ex(b.frequency,f2,t+d);b.Q.value=q;
+  s.connect(b);b.connect(g);g.connect(out);env(g,t,a,v,d);s.start(t,Math.random()*.5);s.stop(t+d+.05)}
+ // A duck voice: a buzzy sawtooth through two "beak" formants, pitch sagging as it goes.
+ function quack(t,p=1,d=.17,v=.35){
+  const o=ctx.createOscillator(),g=ctx.createGain(),m=ctx.createGain();o.type='sawtooth';
+  o.frequency.setValueAtTime(400*p,t);ex(o.frequency,300*p,t+d);
+  [[1100,5],[2500,7]].forEach(([f,q])=>{const b=ctx.createBiquadFilter();b.type='bandpass';b.frequency.value=f*p;b.Q.value=q;o.connect(b);b.connect(m)});
+  m.gain.value=3;m.connect(g);g.connect(out);
+  g.gain.setValueAtTime(1e-4,t);ex(g.gain,v,t+.02);g.gain.setValueAtTime(v,t+d*.55);ex(g.gain,1e-4,t+d);o.start(t);o.stop(t+d+.05)}
+ const organ=(t,f,d,v=.12)=>[[1,1],[2,.45],[3,.2]].forEach(([h,k])=>tone(t,{f:f*h,d,v:v*k,a:.02}));
+ const roll=(t,d,v=.5)=>{for(let x=0;x<d;x+=.045)hiss(t+x,{d:.04,v:v*(.6+.4*x/d),type:'lowpass',f:500})};
+ const pitchOf=c=>[1,.84,1.22,.93,1.1,.78,1.34,1.04][c]??1;
+ // Each sound returns how long to wait before the next cue in the same batch.
+ const S={
+  flip:t=>{hiss(t,{d:.09,v:1,f:3200,f2:900,q:.6});return .1},
+  move:(t,c,k)=>{const n=Math.min(k||1,4);for(let i=0;i<n;i++)tone(t+i*.09,{f:880+i*170,f2:340+i*70,d:.09,v:.28});return .09*n+.04},
+  royal:t=>{tone(t,{type:'square',f:523,d:.12,v:.12,lp:2200});tone(t+.12,{type:'square',f:784,d:.28,v:.13,lp:2200});return .42},
+  unstuck:t=>{hiss(t,{d:.16,v:.5,type:'lowpass',f:700,f2:250});tone(t,{f:260,f2:120,d:.16,v:.32});return .2},
+  mud:t=>{tone(t,{f:190,f2:60,d:.4,v:.4,lp:500});tone(t+.25,{f:330,f2:150,d:.08,v:.14});tone(t+.38,{f:280,f2:120,d:.08,v:.12});return .5},
+  whirl:t=>{hiss(t,{d:.7,v:.55,f:2600,f2:220,q:3});tone(t,{type:'triangle',f:720,f2:140,d:.7,v:.16});
+   hiss(t+.65,{d:.4,v:.35,type:'lowpass',f:3500,f2:400});return 1},
+  crumbs:(t,c)=>{quack(t,pitchOf(c)*1.08);hiss(t+.22,{d:.03,v:.35,type:'highpass',f:2500});hiss(t+.34,{d:.03,v:.3,type:'highpass',f:2800});return .45},
+  fox:t=>{tone(t,{type:'square',f:466,d:.2,v:.1,lp:1800});tone(t,{type:'square',f:494,d:.2,v:.1,lp:1800});
+   [.28,.36,.41,.49,.55,.66].forEach(x=>hiss(t+x,{d:.025,v:.4,type:'highpass',f:2200+Math.random()*1500}));return .8},
+  foxOdd:t=>{[392,370,349].forEach((f,i)=>tone(t+i*.28,{type:'sawtooth',f,d:.26,v:.26,lp:900}));tone(t+.84,{type:'sawtooth',f:330,d:.7,v:.26,lp:900,vib:6});return 1.6},
+  foxEven:t=>{tone(t,{f:660,d:.18,v:.22});tone(t+.14,{f:990,d:.35,v:.2});return .5},
+  swap:t=>{tone(t,{f:600,f2:1600,d:.32,v:.2,vib:7});tone(t+.32,{f:1600,f2:520,d:.34,v:.2,vib:7});return .7},
+  splash:t=>{hiss(t,{d:.55,v:.4,type:'lowpass',f:5000,f2:300});[330,415,494].forEach(f=>tone(t+.15,{type:'triangle',f,f2:f*1.12,d:.7,v:.06,a:.15}));return .85},
+  quackoff:t=>{[0,.28].forEach(x=>{tone(t+x,{f:1320,d:.5,v:.22});tone(t+x,{f:2640,d:.3,v:.07})});roll(t+.6,.7);return 1.35},
+  migration:(t,c)=>{for(let i=0;i<4;i++)hiss(t+i*.11,{d:.08,v:.3,type:'lowpass',f:900,f2:300});quack(t+.45,.62,.3,.32);return .8},
+  egg:t=>{[1047,1319,1568,2093,2637].forEach((f,i)=>tone(t+i*.06,{type:'triangle',f,d:.25,v:.14}));return .5},
+  crack:t=>{hiss(t,{d:.05,v:.45,type:'highpass',f:2500});[2093,1568,1319,1047].forEach((f,i)=>tone(t+.05+i*.05,{type:'triangle',f,d:.18,v:.11}));return .35},
+  callRight:t=>{tone(t,{f:1047,d:.15,v:.22});tone(t+.12,{f:1568,d:.3,v:.22});return .42},
+  callWrong:t=>{quack(t,.6,.3,.32);return .35},
+  honk:(t,c)=>{quack(t,pitchOf(c)*.62,.32,.36);return .38},
+  feather:t=>{hiss(t,{d:.07,v:.4,type:'highpass',f:4500});tone(t+.04,{f:1568,d:.12,v:.22});tone(t+.1,{f:2093,d:.18,v:.18});return .25},
+  rapids:t=>{hiss(t,{d:.6,v:.3,f:250,f2:3500,q:2});[523,659,784,1047].forEach((f,i)=>tone(t+.3+i*.07,{type:'triangle',f,d:.2,v:.15}));return .9},
+  close:t=>{roll(t,.9,.45);return .2},
+  start:t=>{[0,.35,.7].forEach(x=>tone(t+x,{type:'square',f:523,d:.1,v:.17,lp:2500}));tone(t+1.05,{type:'square',f:784,d:.5,v:.22,lp:2500});return 1.6},
+  win:(t,c)=>{[[392,.13],[523,.13],[659,.13],[784,.28],[659,.13],[784,.6]].reduce((x,[f,d])=>{organ(t+x,f,d+.05);return x+d},0);
+   [0,.1,.22].forEach((x,i)=>quack(t+1.45+x,pitchOf(c)*(1+i*.07),.16,.4));return 1.9},
+  last:(t,c)=>{quack(t,pitchOf(c)*.7,.4,.3);return .45},
+  join:(t,c)=>{quack(t,pitchOf(c));return .22},
+  boing:t=>{tone(t,{f:140,f2:420,d:.4,v:.3,vib:14});return .4},
+  turn:(t,c)=>{quack(t,pitchOf(c),.17,.35);return .2},
+  chime:t=>{tone(t,{f:1319,d:.2,v:.2});tone(t+.1,{f:1760,d:.3,v:.18});return .4}
+ };
+ return{
+  get on(){return on},
+  toggle(){on=!on;try{localStorage.setItem('pd_snd',on?'1':'0')}catch(e){}if(on)ac();return on},
+  pitchOf,
+  // list of [name, colourIndex, extra]; played back to back
+  cues(list,again){if(!on||!list.length||!ac())return;
+   if(ctx.state!=='running'){if(!again)ctx.resume().then(()=>this.cues(list,1)).catch(()=>{});return}
+   let t=ctx.currentTime+.02;for(const [k,c,x] of list.slice(0,12)){const f=S[k];if(f)t+=f(t,c,x)}},
+  play(k,c,x){this.cues([[k,c,x]])}
+ };
+})();
 const ICON={
  mud:'<svg viewBox="0 0 24 24"><ellipse cx="12" cy="15" rx="10" ry="5" fill="#7a4a21"/><circle cx="8" cy="13.5" r="1.6" fill="#b07a42"/><circle cx="15" cy="16" r="1.2" fill="#b07a42"/></svg>',
  whirl:'<svg viewBox="0 0 24 24" fill="none" stroke="#0b4f66" stroke-width="2.2" stroke-linecap="round"><path d="M12 12a1.5 1.5 0 1 1 1.5 1.5a4 4 0 1 1 3-6a6.5 6.5 0 1 1-11 6"/></svg>',
@@ -408,7 +498,7 @@ function mkP(name,c){return{id:S.nid++,name,c,bd:null,bet:1,f:0,t:0,eggs:0,pos:0
 function freeCol(skip){const used=new Set(S.players.filter(p=>p!==skip).map(p=>p.c));for(let i=0;i<COL.length;i++)if(!used.has(i))return i;return -1}
 const genCode=()=>Array.from({length:4},()=>'abcdefghjkmnpqrstuvwxyz23456789'[rnd(31)]).join('');
 function fresh(){S={phase:'lobby',race:1,nid:1,players:[],deck:[],card:null,cap:'',turn:0,log:['Lobby open. Scan the QR code to join, or add players on this screen.'],queue:[],call:null,dl:true,result:null,mp:true,code:genCode(),kicked:[]};return S}
-function addLocal(name){if(S.players.length>=8)return;const q=mkP(clean(name)||'Player '+(S.players.length+1),freeCol());q.bd=q.id;S.players.push(q)}
+function addLocal(name){if(S.players.length>=8)return;const q=mkP(clean(name)||'Player '+(S.players.length+1),freeCol());q.bd=q.id;S.players.push(q);Rules.cue(S,'join',q.id)}
 const P=id=>Rules.P(S,id);
 const cur=()=>Rules.cur(S);
 const T=p=>p?tagH(p.name,p.c):'';
@@ -515,6 +605,7 @@ function modalHTML(){
  <div class="qo">${[a,b].map(p=>`<button data-a="ql" data-id="${p.id}" style="${sty(p.c)}">${esc(p.name)} lost</button>`).join('')}</div></div>`;
 }
 function render(){
+ if(S.fx?.length){const fx=S.fx;S.fx=[];SFX.cues(fx.map(([k,id,x])=>[k,P(id)?.c,x]))}
  if(S.turn>=S.players.length)S.turn=0;
  pondUpdate();
  $('sub').textContent=S.phase==='lobby'?'Lobby open':S.phase==='setup'?`Race ${S.race}: bets`:S.phase==='race'?`Race ${S.race} under way`:`Race ${S.race} finished`;
@@ -556,7 +647,7 @@ function hostPeer(pe){
  const open=S.phase==='setup'||S.phase==='lobby';
  if(!p){if(!open||S.players.length>=8||!pr.joined)return false;
   const want=+pr.c,used=new Set(S.players.map(x=>x.c));const c=(Number.isInteger(want)&&COL[want]&&!used.has(want))?want:freeCol();
-  p=mkP(clean(pr.name)||'Duck',c);p.pid=pid;p.bd=p.id;S.players.push(p);log(`${p.name} joined from their phone.`);ch=true}
+  p=mkP(clean(pr.name)||'Duck',c);p.pid=pid;p.bd=p.id;S.players.push(p);Rules.cue(S,'join',p.id);log(`${p.name} joined from their phone.`);ch=true}
  if(open){
   const nm=clean(pr.name);if(nm&&nm!==p.name){p.name=nm;ch=true}
   const want=+pr.c;if(Number.isInteger(want)&&COL[want]&&want!==p.c&&!S.players.some(x=>x!==p&&x.c===want)){p.c=want;ch=true}
@@ -573,6 +664,11 @@ function hostPeer(pe){
  }
  return ch;
 }
+
+/* ---- sound toggle (host and phones) ---- */
+function sndLabel(){const b=$('sndb');if(b){b.textContent=SFX.on?'Sound on':'Sound off';b.setAttribute('aria-pressed',String(SFX.on))}}
+$('sndb').addEventListener('click',()=>{SFX.toggle();sndLabel();if(SFX.on)SFX.play('join',document.body.classList.contains('ph')?M.c:0)});
+sndLabel();
 
 /* ---- host events ---- */
 document.addEventListener('click',e=>{
@@ -591,8 +687,8 @@ document.addEventListener('click',e=>{
  if(a==='col'&&p){const c=+b.dataset.c;if(!S.players.some(q=>q!==p&&q.c===c))p.c=c}
  if(a==='bm'&&p)p.bet=Math.max(1,p.bet-1);
  if(a==='bp'&&p)p.bet=Math.min(5,p.bet+1);
- if(a==='addp'&&S.players.length<8){const q=mkP('Player '+(S.players.length+1),freeCol());q.bd=q.id;S.players.push(q)}
- if(a==='rm'&&p&&(S.phase==='lobby'||S.players.length>2)){if(p.pid)S.kicked.push(p.pid);S.players=S.players.filter(q=>q!==p);S.players.forEach(q=>{if(q.bd===p.id)q.bd=q.id})}
+ if(a==='addp'&&S.players.length<8){const q=mkP('Player '+(S.players.length+1),freeCol());q.bd=q.id;S.players.push(q);Rules.cue(S,'join',q.id)}
+ if(a==='rm'&&p&&(S.phase==='lobby'||S.players.length>2)){Rules.cue(S,'boing');if(p.pid)S.kicked.push(p.pid);S.players=S.players.filter(q=>q!==p);S.players.forEach(q=>{if(q.bd===p.id)q.bd=q.id})}
  if(a==='mp'){S.mp=!S.mp;if(S.mp&&!S.code)S.code=genCode();hostRoom(S.mp)}
  if(a==='call'&&p)S.call=S.call===p.id?null:p.id;
  if(a==='m'&&p)add(p,-1);
@@ -673,10 +769,22 @@ async function phoneStart(code){
  try{proom=await openRoom('derby-'+code,'phone');clearTimeout(t);M.st='on';
   proom.onPeers(ch=>{const h=ch.peers.find(p=>!p.isMe&&p.presence?.role==='host'&&p.presence?.code===code);M.H=h?h.presence:null;
    const me=meH();if(me){M.c=me.c;M.bd=me.bd;M.bet=me.bet;if(M.seq<me.ack)M.seq=me.ack}
+   phoneCues(me);
    if(!document.activeElement||document.activeElement.id!=='pnm')renderPhone()},()=>{M.st='none';renderPhone()});
   phPresence();
  }catch(e){clearTimeout(t);M.st='none'}
  renderPhone();
+}
+// Phones stay mostly quiet (the TV has the sound): a buzz and a quack when you're needed.
+const vib=n=>{if(SFX.on)try{navigator.vibrate?.(n)}catch(e){}};
+function phoneCues(me){
+ const H=M.H,q=H?.q;
+ const st={in:!!me,turn:!!me&&H.ph==='race'&&H.turn===me.id&&!q,give:!!me&&q?.type==='give'&&q.from===me.id,quack:!!me&&q?.type==='quack'&&(q.a===me.id||q.b===me.id)};
+ const was=M.cue||{};M.cue=st;
+ if(st.in&&!was.in)SFX.play('join',me.c);
+ if(st.turn&&!was.turn){SFX.play('turn',me.c);vib([70,50,70])}
+ if(st.give&&!was.give){SFX.play('chime');vib(90)}
+ if(st.quack&&!was.quack){SFX.play('quackoff');vib([40,40,40,40,40])}
 }
 $('phone').addEventListener('click',e=>{
  const b=e.target.closest('button[data-p]');if(!b)return;const a=b.dataset.p,id=+b.dataset.id;
@@ -697,7 +805,7 @@ const hm=/^#join-([a-z0-9]{3,8})$/.exec(location.hash.toLowerCase());
 if(hm)phoneStart(hm[1]);
 else{
  window.claude?.hot?.snapshot(()=>S);
- const boot=d=>{if(d&&d.players&&d.nid)S=d;else fresh();render();if(S.mp)hostRoom(true)};
+ const boot=d=>{if(d&&d.players&&d.nid){S=d;S.fx=[]}else fresh();render();if(S.mp)hostRoom(true)};
  window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
 }
 }
